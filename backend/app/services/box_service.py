@@ -1,0 +1,50 @@
+from sqlalchemy import text
+from sqlalchemy.orm import Session
+
+from app.models.box import Box
+from app.schemas.box import BoxCreate, BoxUpdate
+
+
+def create_box(db: Session, data: BoxCreate) -> Box:
+    box_id = db.execute(
+        text("SELECT nextval(pg_get_serial_sequence('boxes', 'id'))")
+    ).scalar_one()
+
+    box = Box(
+        id=box_id,
+        code=f"CAJ-{box_id:03d}",
+        description=data.description,
+        location=data.location,
+        nfc_tag=data.nfc_tag,
+    )
+
+    db.add(box)
+    db.commit()
+    db.refresh(box)
+
+    return box
+
+
+def get_boxes(db: Session, include_inactive: bool = False) -> list[Box]:
+    query = db.query(Box)
+
+    if not include_inactive:
+        query = query.filter(Box.active.is_(True))
+
+    return query.order_by(Box.id).all()
+
+
+def get_box(db: Session, box_id: int) -> Box | None:
+    return db.query(Box).filter(Box.id == box_id).first()
+
+
+def update_box(db: Session, box: Box, data: BoxUpdate) -> Box:
+    changes = data.model_dump(exclude_unset=True)
+
+    for field, value in changes.items():
+        setattr(box, field, value)
+
+    db.commit()
+    db.refresh(box)
+
+    return box
