@@ -1,4 +1,6 @@
 from types import SimpleNamespace
+from datetime import datetime, timezone
+from uuid import UUID
 
 import pytest
 from fastapi.testclient import TestClient
@@ -42,10 +44,14 @@ def make_box(**overrides):
     data = {
         "id": 1,
         "code": "CAJ-001",
+        "token": UUID("00000000-0000-0000-0000-000000000001"),
         "description": "Material de red",
         "location": "Trastero",
         "nfc_tag": "NFC-001",
+        "capacity_note": None,
         "active": True,
+        "created_at": datetime(2026, 1, 1, tzinfo=timezone.utc),
+        "updated_at": datetime(2026, 1, 1, tzinfo=timezone.utc),
     }
     data.update(overrides)
     return SimpleNamespace(**data)

@@ -1,4 +1,7 @@
 import pytest
+from datetime import datetime, timezone
+from uuid import UUID
+
 from pydantic import ValidationError
 
 from app.schemas.box import BoxCreate, BoxUpdate, BoxResponse
@@ -40,10 +43,14 @@ def test_box_response_contains_code():
     box = BoxResponse(
         id=1,
         code="CAJ-001",
+        token=UUID("00000000-0000-0000-0000-000000000001"),
         description=None,
         location="Armario",
         nfc_tag=None,
+        capacity_note=None,
         active=True,
+        created_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
+        updated_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
     )
 
     assert box.code == "CAJ-001"

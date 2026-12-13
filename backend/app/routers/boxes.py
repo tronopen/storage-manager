@@ -93,3 +93,26 @@ def deactivate_box(box_id: int, db: Session = Depends(get_db)):
     db.commit()
 
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+from app.schemas.movement import BoxContentsResponse
+from app.services import box_contents_service
+
+@router.get("/by-token/{token}", response_model=BoxContentsResponse)
+def get_box_by_token(token: str, db: Session = Depends(get_db)):
+    box = box_contents_service.get_box_by_token(db, token)
+    if not box:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Box not found by token.",
+        )
+    return box_contents_service.get_box_contents(db, box)
+
+@router.get("/{box_id}/contents", response_model=BoxContentsResponse)
+def get_box_contents(box_id: int, db: Session = Depends(get_db)):
+    box = box_service.get_box(db, box_id)
+    if not box:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Box not found.",
+        )
+    return box_contents_service.get_box_contents(db, box)

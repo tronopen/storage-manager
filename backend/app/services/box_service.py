@@ -6,9 +6,24 @@ from app.schemas.box import BoxCreate, BoxUpdate
 
 
 def create_box(db: Session, data: BoxCreate) -> Box:
-    box_id = db.execute(
-        text("SELECT nextval(pg_get_serial_sequence('boxes', 'id'))")
-    ).scalar_one()
+    try:
+        box_id = db.execute(
+            text("SELECT nextval(pg_get_serial_sequence('boxes', 'id'))")
+        ).scalar_one()
+    except Exception:
+        # SQLite or other DB fallback
+        box = Box(
+            description=data.description,
+            location=data.location,
+            nfc_tag=data.nfc_tag,
+            capacity_note=data.capacity_note,
+        )
+        db.add(box)
+        db.flush()
+        box.code = f"CAJ-{box.id:03d}"
+        db.commit()
+        db.refresh(box)
+        return box
 
     box = Box(
         id=box_id,
@@ -16,6 +31,7 @@ def create_box(db: Session, data: BoxCreate) -> Box:
         description=data.description,
         location=data.location,
         nfc_tag=data.nfc_tag,
+        capacity_note=data.capacity_note,
     )
 
     db.add(box)

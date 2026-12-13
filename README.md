@@ -59,19 +59,44 @@ alembic upgrade head
 | GET | `/api/boxes/{id}` | 200 / 404 | Detalle. |
 | PATCH | `/api/boxes/{id}` | 200 / 404 / 409 | Actualización parcial; 409 si el `nfc_tag` ya está asignado. |
 | DELETE | `/api/boxes/{id}` | 204 / 404 | **Baja lógica**: marca `active=false`, no borra la fila. |
+| GET | `/api/boxes/{id}/contents` | 200 / 404 | Contenido de la caja con cantidades y `total_units`. |
+| GET | `/api/boxes/by-token/{token}` | 200 / 404 | Igual, buscando por el UUID `token` (uso desde Home Assistant). |
+| GET | `/api/categories` | 200 | Lista de categorías. |
+| POST | `/api/categories` | 201 / 409 | 409 si el nombre ya existe, sin distinguir mayúsculas ni acentos. |
+| GET | `/api/items` | 200 | Lista y busca; `?q=` ordena por similitud trigram, `?category_id=`, `?include_inactive=`. |
+| POST | `/api/items` | 201 / 409 | Normaliza el nombre; 409 con el `id` del existente si ya hay uno igual. |
+| GET | `/api/items/{id}` | 200 / 404 | Detalle con `total_quantity`, cajas donde está y alias. |
+| PATCH | `/api/items/{id}` | 200 / 404 / 409 | Recalcula `normalized` si cambia el nombre. |
+| POST | `/api/items/{id}/aliases` | 201 / 409 | Añade un sinónimo ("pen" → Pendrive USB). |
+| POST | `/api/movements` | 201 / 404 / 409 / 422 / 501 | `ADD`, `REMOVE` y `TRANSFER`; `ADJUST` devuelve 501. |
+| GET | `/api/movements` | 200 | Filtros `item_id`, `box_id`, `since`; paginación `limit`/`offset`. |
 
 El código de caja se genera automáticamente con el patrón `CAJ-NNN` a partir de
 la secuencia de PostgreSQL.
 
 ## Tests
 
+Suite completa (unitarios + integración contra PostgreSQL real). La integración
+solo se ejecuta si `POSTGRES_DB` termina en `_test`, y crea el esquema con
+`alembic upgrade head`:
+
 ```bash
+# Base de datos desechable
+docker exec storage-manager-db createdb -U storage storage_manager_test
+
 docker cp backend storage-manager-api:/tmp/bt
-docker exec -w /tmp/bt storage-manager-api python -m pytest -q
+docker exec -e POSTGRES_DB=storage_manager_test -w /tmp/bt \
+  storage-manager-api python -m pytest -q
+
+docker exec storage-manager-db dropdb -U storage storage_manager_test
 ```
 
-La suite no necesita PostgreSQL real: la sesión y los servicios se mockean.
-Resultado actual: **15 passed**.
+Resultado actual: **26 passed**.
+
+Los tests de integración comprueban los invariantes que los mocks no pueden
+ver: stock insuficiente devuelve 409 sin tocar el inventario, sacar exactamente
+lo que queda elimina la fila, un TRANSFER mueve unidades entre cajas y un
+movimiento fallido no deja apuntes huérfanos.
 
 ## Seguridad
 
