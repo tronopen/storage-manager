@@ -19,6 +19,24 @@ class Movement(Base):
             "movement_type IN ('ADD', 'REMOVE', 'TRANSFER', 'ADJUST')",
             name="ck_movement_type_valid",
         ),
+        CheckConstraint(
+            "source IN ('WEB', 'NFC', 'HA', 'API', 'IMPORT')",
+            name="ck_movement_source_valid",
+        ),
+        CheckConstraint(
+            """
+            (
+              (movement_type = 'ADD' AND destination_box_id IS NOT NULL AND source_box_id IS NULL)
+              OR
+              (movement_type = 'REMOVE' AND source_box_id IS NOT NULL AND destination_box_id IS NULL)
+              OR
+              (movement_type = 'TRANSFER' AND source_box_id IS NOT NULL AND destination_box_id IS NOT NULL AND source_box_id <> destination_box_id)
+              OR
+              (movement_type = 'ADJUST')
+            )
+            """,
+            name="ck_movement_boxes_coherent",
+        ),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)

@@ -1,4 +1,5 @@
-from sqlalchemy import CheckConstraint, ForeignKey, Integer, UniqueConstraint
+from datetime import datetime
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Integer, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
@@ -24,6 +25,12 @@ class BoxInventory(Base):
         index=True,
     )
     quantity: Mapped[int] = mapped_column(Integer, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        onupdate=func.now(),
+        nullable=False,
+    )
 
     box: Mapped["Box"] = relationship(back_populates="inventory")
     item: Mapped["Item"] = relationship(back_populates="inventory")
