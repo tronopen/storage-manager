@@ -7,6 +7,8 @@ from app.schemas.item import (
     ItemAliasCreate,
     ItemDetailResponse,
     ItemListResponse,
+    ItemMergeRequest,
+    SimilarItem,
 )
 from app.services import item_service
 
@@ -38,13 +40,38 @@ def list_items(
 def create_item(data: ItemCreate, db: Session = Depends(get_db)):
     try:
         item = item_service.create_item(db, data)
-        return item_service.get_item_detail(db, item.id)
+        detail = item_service.get_item_detail(db, item.id)
+        assert detail is not None
+        detail["similar_items"] = item_service.find_similar(
+            db, data.name, exclude_id=item.id
+        )
+        return detail
     except ValueError as exc:
         db.rollback()
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail=str(exc),
         ) from exc
+
+@router.get("/similar", response_model=list[SimilarItem])
+def similar_items(
+    name: str = Query(..., min_length=1, max_length=200),
+    threshold: float = Query(0.45, ge=0, le=1),
+    limit: int = Query(5, ge=1, le=50),
+    db: Session = Depends(get_db),
+):
+    return item_service.find_similar(db, name, threshold=threshold, limit=limit)
+
+@router.post("/{item_id}/merge")
+def merge_item(item_id: int, data: ItemMergeRequest, db: Session = Depends(get_db)):
+    try:
+        summary = item_service.merge_items(db, item_id, data.into_item_id)
+        return summary
+    except LookupError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except ValueError as exc:
+        db.rollback()
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
 
 @router.get("/{item_id}", response_model=ItemDetailResponse)
 def get_item(item_id: int, db: Session = Depends(get_db)):

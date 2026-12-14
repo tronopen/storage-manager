@@ -20,6 +20,14 @@ class ItemUpdate(BaseModel):
 class ItemAliasCreate(BaseModel):
     alias: str = Field(..., min_length=1, max_length=200)
 
+class ItemMergeRequest(BaseModel):
+    into_item_id: int
+
+class SimilarItem(BaseModel):
+    id: int
+    name: str
+    similarity: float
+
 class ItemBoxStockResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     box_id: int
@@ -40,6 +48,7 @@ class ItemDetailResponse(BaseModel):
     total_quantity: int
     boxes: list[ItemBoxStockResponse]
     aliases: list[str] = Field(default_factory=list)
+    similar_items: list[SimilarItem] = Field(default_factory=list)
 
 class ItemListResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
