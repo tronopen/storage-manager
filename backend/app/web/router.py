@@ -381,6 +381,144 @@ def box_remove_item(
     return _redirect(f"/web/boxes/{box_id}", ok=f"Quitadas {quantity} ud de {box.code}.")
 
 
+def _is_htmx(request: Request) -> bool:
+    return request.headers.get("HX-Request") == "true"
+
+
+def _render_contents(
+    request: Request,
+    db: Session,
+    box,
+    ok: str | None = None,
+    err: str | None = None,
+    status_code: int = 200,
+):
+    """Fragmento HTML del contenido de la caja (respuesta a las peticiones HTMX)."""
+    context = _box_detail_context(db, box)
+    context.update(
+        active="boxes",
+        ok_msg=ok,
+        err_msg=err,
+        auth_enabled=auth_enabled(),
+    )
+    return templates.TemplateResponse(
+        request=request,
+        name="_box_contents.html",
+        context=context,
+        status_code=status_code,
+    )
+
+
+@protected_router.post("/boxes/{box_id}/items/{item_id}/delta")
+def box_item_delta(
+    box_id: int,
+    item_id: int,
+    request: Request,
+    delta: int = Form(...),
+    db: Session = Depends(get_db),
+):
+    """Suma (+1) o resta (-1) unidades de un artículo a la caja (botones + y −)."""
+    htmx = _is_htmx(request)
+    box = box_service.get_box(db, box_id)
+    if not box:
+        if htmx:
+            return _render(
+                request,
+                "not_found.html",
+                status_code=404,
+                active="boxes",
+                message="Caja no encontrada.",
+            )
+        return _redirect("/web/boxes", err="Caja no encontrada.")
+
+    if delta == 0:
+        if htmx:
+            return _render_contents(request, db, box)
+        return _redirect(f"/web/boxes/{box_id}")
+
+    try:
+        adding = delta > 0
+        movement_service.create_movement(
+            db,
+            MovementCreate(
+                item_id=item_id,
+                movement_type="ADD" if adding else "REMOVE",
+                quantity=abs(delta),
+                source_box_id=None if adding else box_id,
+                destination_box_id=box_id if adding else None,
+                source="WEB",
+            ),
+        )
+    except Exception as exc:
+        db.rollback()
+        if htmx:
+            fresh = box_service.get_box(db, box_id)
+            return _render_contents(
+                request, db, fresh, err=_http_error_detail(exc), status_code=400
+            )
+        return _redirect(f"/web/boxes/{box_id}", err=_http_error_detail(exc))
+
+    if htmx:
+        fresh = box_service.get_box(db, box_id)
+        return _render_contents(request, db, fresh)
+    return _redirect(f"/web/boxes/{box_id}")
+
+
+@protected_router.post("/boxes/{box_id}/items/{item_id}/set")
+def box_item_set(
+    box_id: int,
+    item_id: int,
+    request: Request,
+    quantity: int = Form(...),
+    db: Session = Depends(get_db),
+):
+    """Fija la cantidad exacta (edición manual del campo, movimiento ADJUST)."""
+    htmx = _is_htmx(request)
+    box = box_service.get_box(db, box_id)
+    if not box:
+        if htmx:
+            return _render(
+                request,
+                "not_found.html",
+                status_code=404,
+                active="boxes",
+                message="Caja no encontrada.",
+            )
+        return _redirect("/web/boxes", err="Caja no encontrada.")
+
+    if quantity < 0:
+        if htmx:
+            return _render_contents(
+                request, db, box, err="La cantidad no puede ser negativa.", status_code=400
+            )
+        return _redirect(f"/web/boxes/{box_id}", err="La cantidad no puede ser negativa.")
+
+    try:
+        movement_service.create_movement(
+            db,
+            MovementCreate(
+                item_id=item_id,
+                movement_type="ADJUST",
+                quantity=quantity,
+                destination_box_id=box_id,
+                source="WEB",
+            ),
+        )
+    except Exception as exc:
+        db.rollback()
+        if htmx:
+            fresh = box_service.get_box(db, box_id)
+            return _render_contents(
+                request, db, fresh, err=_http_error_detail(exc), status_code=400
+            )
+        return _redirect(f"/web/boxes/{box_id}", err=_http_error_detail(exc))
+
+    if htmx:
+        fresh = box_service.get_box(db, box_id)
+        return _render_contents(request, db, fresh)
+    return _redirect(f"/web/boxes/{box_id}")
+
+
 @protected_router.post("/boxes/{box_id}/transfer")
 def box_transfer_item(
     box_id: int,

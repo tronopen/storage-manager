@@ -11,52 +11,9 @@
 <p class="muted" style="margin-top:0">
   {{ box.description or 'Sin descripción' }} · {{ box.location or 'Sin ubicación' }}
   {% if box.nfc_tag %} · NFC: {{ box.nfc_tag }}{% endif %}
-  · {{ contents.total_units }} unidades en total
 </p>
 
-<div class="card">
-  <h2 style="margin-top:0">Contenido</h2>
-  {% if contents['items'] %}
-  <div class="table-wrap">
-    <table>
-      <thead>
-        <tr><th>Artículo</th><th>Cantidad</th><th>Quitar</th><th>Mover a</th></tr>
-      </thead>
-      <tbody>
-        {% for it in contents['items'] %}
-        <tr>
-          <td><a href="/web/items/{{ it.item_id }}"><strong>{{ it.name }}</strong></a></td>
-          <td>{{ it.quantity }} {{ it.unit }}</td>
-          <td>
-            <form class="inline" method="post" action="/web/boxes/{{ box.id }}/remove">
-              <input type="hidden" name="item_id" value="{{ it.item_id }}">
-              <input type="number" name="quantity" min="1" max="{{ it.quantity }}" value="1" style="width:4.5rem">
-              <button class="small danger" type="submit">Quitar</button>
-            </form>
-          </td>
-          <td>
-            {% if other_boxes %}
-            <form class="inline" method="post" action="/web/boxes/{{ box.id }}/transfer">
-              <input type="hidden" name="item_id" value="{{ it.item_id }}">
-              <select name="destination_box_id" required>
-                {% for b in other_boxes %}
-                  <option value="{{ b.id }}">{{ b.code }}{% if b.description %} — {{ b.description }}{% endif %}</option>
-                {% endfor %}
-              </select>
-              <input type="number" name="quantity" min="1" max="{{ it.quantity }}" value="1" style="width:4.5rem">
-              <button class="small secondary" type="submit">Mover</button>
-            </form>
-            {% else %}<span class="muted">—</span>{% endif %}
-          </td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  </div>
-  {% else %}
-  <p class="muted">Caja vacía.</p>
-  {% endif %}
-</div>
+{% include "_box_contents.html" %}
 
 <div class="grid two">
   <div class="card">

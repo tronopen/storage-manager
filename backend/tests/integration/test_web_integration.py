@@ -69,7 +69,8 @@ def test_web_full_flow(client):
     detail = client.get(f"/web/boxes/{box_id}")
     assert detail.status_code == 200
     assert "Pendrive USB" in detail.text
-    assert "3 ud" in detail.text
+    assert 'value="3"' in detail.text
+    assert "3 unidades en total" in detail.text
 
     # Buscador: caja y cantidad
     search = client.get("/web?q=pendrive")
@@ -106,14 +107,15 @@ def test_web_full_flow(client):
     assert r.status_code == 303
     assert "Garaje" in client.get(f"/web/boxes/{box_id}").text
 
-    # Quitar cantidad
+    # Quitar cantidad con el botón − (HTMX, devuelve el fragmento)
     r = client.post(
-        f"/web/boxes/{box_id}/remove",
-        data={"item_id": str(item_id), "quantity": "1"},
-        follow_redirects=False,
+        f"/web/boxes/{box_id}/items/{item_id}/delta",
+        data={"delta": "-1"},
+        headers={"HX-Request": "true"},
     )
-    assert r.status_code == 303
-    assert "2 ud" in client.get(f"/web/boxes/{box_id}").text
+    assert r.status_code == 200
+    assert 'value="2"' in r.text
+    assert "2 unidades en total" in r.text
 
     # Movimientos con filtro
     movements = client.get(f"/web/movements?box_id={box_id}")

@@ -1,0 +1,68 @@
+<div id="box-contents">
+  <p class="muted" style="margin-top:0">
+    {{ contents.total_units }} unidades en total
+  </p>
+  {% if err_msg %}<div class="flash error">{{ err_msg }}</div>{% endif %}
+  {% if ok_msg %}<div class="flash ok">{{ ok_msg }}</div>{% endif %}
+  <div class="card">
+    <h2 style="margin-top:0">Contenido</h2>
+    {% if contents['items'] %}
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Artículo</th><th>Cantidad</th><th>Mover a</th></tr>
+        </thead>
+        <tbody>
+          {% for it in contents['items'] %}
+          <tr>
+            <td><a href="/web/items/{{ it.item_id }}"><strong>{{ it.name }}</strong></a></td>
+            <td>
+              <div class="qty-ctl">
+                <button type="button" class="qty-btn minus" aria-label="Quitar una unidad"
+                        title="Quitar una unidad"
+                        hx-post="/web/boxes/{{ box.id }}/items/{{ it.item_id }}/delta"
+                        hx-vals='{"delta": -1}'
+                        hx-target="#box-contents" hx-swap="innerHTML"
+                        {% if not box.active %}disabled{% endif %}>−</button>
+                <input type="number" class="qty-input" name="quantity"
+                       min="0" max="9999" value="{{ it.quantity }}"
+                       inputmode="numeric" aria-label="Cantidad de {{ it.name }}"
+                       title="Escribe la cantidad y pulsa Enter o sal del campo"
+                       hx-post="/web/boxes/{{ box.id }}/items/{{ it.item_id }}/set"
+                       hx-trigger="change"
+                       hx-target="#box-contents" hx-swap="innerHTML"
+                       onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}"
+                       {% if not box.active %}disabled{% endif %}>
+                <button type="button" class="qty-btn plus" aria-label="Añadir una unidad"
+                        title="Añadir una unidad"
+                        hx-post="/web/boxes/{{ box.id }}/items/{{ it.item_id }}/delta"
+                        hx-vals='{"delta": 1}'
+                        hx-target="#box-contents" hx-swap="innerHTML"
+                        {% if not box.active %}disabled{% endif %}>+</button>
+                <span class="unit">{{ it.unit }}</span>
+              </div>
+            </td>
+            <td>
+              {% if other_boxes %}
+              <form class="inline" method="post" action="/web/boxes/{{ box.id }}/transfer">
+                <input type="hidden" name="item_id" value="{{ it.item_id }}">
+                <select name="destination_box_id" required>
+                  {% for b in other_boxes %}
+                    <option value="{{ b.id }}">{{ b.code }}{% if b.description %} — {{ b.description }}{% endif %}</option>
+                  {% endfor %}
+                </select>
+                <input type="number" name="quantity" min="1" max="{{ it.quantity }}" value="1" style="width:4.5rem">
+                <button class="small secondary" type="submit">Mover</button>
+              </form>
+              {% else %}<span class="muted">—</span>{% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="muted">Caja vacía.</p>
+    {% endif %}
+  </div>
+</div>
