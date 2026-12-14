@@ -146,6 +146,28 @@ CSS propio embebido y diseño responsive).
 La web reutiliza los servicios de `backend/app/services` y no modifica los
 contratos `/api`.
 
+### Idiomas (i18n)
+
+La web está disponible en español (`es`, por defecto) e inglés (`en`) sin
+dependencias nuevas:
+
+- **Catálogos**: `backend/app/web/locales/es.json` es la fuente y `en.json`
+  debe tener exactamente las mismas claves (claves semánticas estables como
+  `nav.*`, `login.*`, `errors.*`). Los parámetros se escriben `{nombre}` y se
+  sustituyen con `t('clave', nombre=valor)`. Para añadir un texto, añade la
+  clave a ambos JSON y úsala en la plantilla con `{{ t('clave') }}` o en el
+  router con `_t(request, 'clave', ...)`.
+- **Resolución del idioma**: cookie `sm_lang` → query `?lang=` → cabecera
+  `Accept-Language` → `es`. El selector ES | EN del encabezado llama a
+  `GET /web/lang/{code}?next=...`, que guarda la cookie (1 año, `HttpOnly`,
+  `SameSite=Lax`) y redirige; `next` solo admite rutas que empiezan por `/web`.
+- **Fechas**: el filtro Jinja `fmt_dt` convierte a `Europe/Madrid` (asumiendo
+  UTC si el valor es naive) y formatea según el idioma:
+  `14/12/2026 13:45` en español y `12/14/2026 1:45 PM` en inglés.
+- **Códigos de error**: `user_service` lanza `ValueError` con códigos estables
+  (`invalid_username`, `weak_password`, `username_taken`, `last_admin_*`…) y
+  el router los traduce con el mapa de `errors.*`.
+
 ## Tests
 
 Full suite (unit tests plus integration tests against a real PostgreSQL). The

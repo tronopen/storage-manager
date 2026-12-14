@@ -1,28 +1,28 @@
 {% extends "base.html" %}
-{% block title %}Nueva caja · Storage Manager{% endblock %}
+{% block title %}{{ t('box_new.title') }}{% endblock %}
 {% block content %}
-<h1>Nueva caja</h1>
+<h1>{{ t('box_new.heading') }}</h1>
 <div class="card narrow-560">
   <form class="stack" method="post" action="/web/boxes/new">
     <div class="field">
-      <label for="description">Descripción</label>
-      <input id="description" type="text" name="description" maxlength="1000" placeholder="Material de red">
+      <label for="description">{{ t('box_new.description_label') }}</label>
+      <input id="description" type="text" name="description" maxlength="1000" placeholder="{{ t('box_new.description_placeholder') }}">
     </div>
     <div class="field">
-      <label for="location">Ubicación</label>
-      <input id="location" type="text" name="location" maxlength="200" placeholder="Trastero">
+      <label for="location">{{ t('box_new.location_label') }}</label>
+      <input id="location" type="text" name="location" maxlength="200" placeholder="{{ t('box_new.location_placeholder') }}">
     </div>
     <div class="field">
-      <label for="nfc_tag">NFC tag (opcional)</label>
+      <label for="nfc_tag">{{ t('box_new.nfc_label') }}</label>
       <input id="nfc_tag" type="text" name="nfc_tag" maxlength="255">
     </div>
     <div class="field">
-      <label for="capacity_note">Nota de capacidad (opcional)</label>
+      <label for="capacity_note">{{ t('box_new.capacity_label') }}</label>
       <input id="capacity_note" type="text" name="capacity_note" maxlength="100">
     </div>
     <div class="actions">
-      <button type="submit">Crear caja</button>
-      <a class="btn secondary" href="/web/boxes">Cancelar</a>
+      <button type="submit">{{ t('box_new.submit') }}</button>
+      <a class="btn secondary" href="/web/boxes">{{ t('box_new.cancel') }}</a>
     </div>
   </form>
 </div>

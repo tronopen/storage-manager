@@ -1,25 +1,25 @@
 {% extends "base.html" %}
-{% block title %}Artículos · Storage Manager{% endblock %}
+{% block title %}{{ t('items.title') }}{% endblock %}
 {% block content %}
 <div class="actions row-split mb-075">
-  <h1 class="m-0">Artículos</h1>
-  <a class="btn" href="/web/items/new">Nuevo artículo</a>
+  <h1 class="m-0">{{ t('items.heading') }}</h1>
+  <a class="btn" href="/web/items/new">{{ t('items.new') }}</a>
 </div>
 <div class="card">
   <form class="search-row" method="get" action="/web/items">
-    <input type="search" name="q" value="{{ q }}" placeholder="Buscar por nombre o alias…">
+    <input type="search" name="q" value="{{ q }}" placeholder="{{ t('items.search_placeholder') }}">
     <label class="inline-row">
       <input type="checkbox" name="include_inactive" value="true" {% if include_inactive %}checked{% endif %}>
-      Inactivos
+      {{ t('items.include_inactive') }}
     </label>
-    <button type="submit">Filtrar</button>
+    <button type="submit">{{ t('items.filter') }}</button>
   </form>
 </div>
 {% if items %}
 <div class="card table-wrap p-0">
   <table>
     <thead>
-      <tr><th>Nombre</th><th>Unidad</th><th>Total</th><th>Estado</th></tr>
+      <tr><th>{{ t('items.col_name') }}</th><th>{{ t('items.col_unit') }}</th><th>{{ t('items.col_total') }}</th><th>{{ t('items.col_status') }}</th></tr>
     </thead>
     <tbody>
       {% for it in items %}
@@ -28,28 +28,28 @@
         <td>{{ it.unit }}</td>
         <td>{{ it.total_quantity }}</td>
         <td>
-          {% if it.active %}<span class="badge">Activo</span>
-          {% else %}<span class="badge inactive">Inactivo</span>{% endif %}
+          {% if it.active %}<span class="badge">{{ t('items.active') }}</span>
+          {% else %}<span class="badge inactive">{{ t('items.inactive') }}</span>{% endif %}
         </td>
       </tr>
       {% endfor %}
     </tbody>
   </table>
 </div>
-<p class="muted">{{ total }} artículo(s) en total.</p>
+<p class="muted">{{ t('items.total_count', total=total) }}</p>
 {% else %}
-<div class="card muted">Sin artículos{% if q %} para «{{ q }}»{% endif %}.</div>
+<div class="card muted">{% if q %}{{ t('items.empty_for', q=q) }}{% else %}{{ t('items.empty') }}{% endif %}</div>
 {% endif %}
 
 <div class="card narrow-520">
-  <h2 class="mt-0">Nueva categoría</h2>
+  <h2 class="mt-0">{{ t('items.new_category_heading') }}</h2>
   <form class="inline" method="post" action="/web/categories">
-    <input type="text" name="name" placeholder="Ej. Herramientas" required maxlength="100">
-    <button class="secondary" type="submit">Crear categoría</button>
+    <input type="text" name="name" placeholder="{{ t('items.category_placeholder') }}" required maxlength="100">
+    <button class="secondary" type="submit">{{ t('items.create_category') }}</button>
   </form>
   {% if categories %}
   <p class="muted mt-06">
-    Existentes: {% for c in categories %}{{ c.name }}{% if not loop.last %}, {% endif %}{% endfor %}
+    {{ t('items.existing_prefix') }} {% for c in categories %}{{ c.name }}{% if not loop.last %}, {% endif %}{% endfor %}
   </p>
   {% endif %}
 </div>

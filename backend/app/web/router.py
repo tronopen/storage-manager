@@ -5,13 +5,12 @@ Reutiliza los servicios de dominio (`box_service`, `item_service`,
 duplicar lógica: los contratos /api no cambian.
 """
 
-from pathlib import Path
+import re
 from types import SimpleNamespace
 from urllib.parse import quote, urlencode
 
-from fastapi import APIRouter, Depends, Form, Request
+from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse
-from fastapi.templating import Jinja2Templates
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -44,18 +43,62 @@ from app.web.auth import (
     require_web_auth,
     resolve_session,
 )
+from app.web.i18n import (
+    LANG_COOKIE,
+    SUPPORTED,
+    get_locale,
+    t as translate,
+)
+from app.web.templating import render, templates  # noqa: F401 (templates re-exported)
 
-TEMPLATES_DIR = Path(__file__).resolve().parent / "templates"
-templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
-
-# Rutas sin sesión: login y logout.
+# Rutas sin sesión: login, setup, selector de idioma y logout.
 public_router = APIRouter()
 # Rutas que exigen sesión cuando API_TOKEN está definido.
 protected_router = APIRouter(dependencies=[Depends(require_web_auth)])
 
+LANG_COOKIE_MAX_AGE = 365 * 24 * 3600
+
+_USER_ERROR_KEYS = {
+    "invalid_username": "errors.invalid_username",
+    "weak_password": "errors.weak_password",
+    "invalid_role": "errors.invalid_role",
+    "username_taken": "errors.username_taken",
+    "last_admin_role": "errors.last_admin_role",
+    "last_admin_active": "errors.last_admin_active",
+    "last_admin_delete": "errors.last_admin_delete",
+}
+
+_HTTP_ERROR_KEYS = {
+    "Item not found.": "errors.item_not_found",
+    "Item is inactive.": "errors.item_inactive",
+    "source_box_id is required for REMOVE and TRANSFER.": "errors.source_box_required",
+    "Source box not found.": "errors.source_box_not_found",
+    "Source box is inactive.": "errors.source_box_inactive",
+    "destination_box_id is required for ADD, TRANSFER and ADJUST.": "errors.dest_box_required",
+    "Destination box not found.": "errors.dest_box_not_found",
+    "Destination box is inactive.": "errors.dest_box_inactive",
+    "Insufficient stock in source box.": "errors.insufficient_stock",
+    "Source and destination boxes cannot be the same for TRANSFER.": "errors.same_box_transfer",
+    "Movement rejected by a database constraint.": "errors.movement_db_constraint",
+}
+
+
+def _locale(request: Request) -> str:
+    return getattr(request.state, "locale", None) or get_locale(request)
+
+
+def _t(request: Request, key: str, **kwargs) -> str:
+    return translate(_locale(request), key, **kwargs)
+
 
 def _safe_next(next_path: str | None) -> str:
-    if not next_path or not next_path.startswith("/web"):
+    if (
+        not next_path
+        or not next_path.startswith("/web")
+        or next_path.startswith("//")
+        or "//" in next_path
+        or "\\" in next_path
+    ):
         return "/web"
     return next_path
 
@@ -78,12 +121,7 @@ def _render(request: Request, template: str, status_code: int = 200, **context):
     context.setdefault("is_admin", bool(session and session.is_admin))
     context["ok_msg"] = request.query_params.get("ok")
     context["err_msg"] = request.query_params.get("err")
-    return templates.TemplateResponse(
-        request=request,
-        name=template,
-        context=context,
-        status_code=status_code,
-    )
+    return render(request, template, context, status_code=status_code)
 
 
 def _http_error_detail(exc) -> str:
@@ -93,6 +131,56 @@ def _http_error_detail(exc) -> str:
     if detail is not None:
         return str(detail)
     return str(exc)
+
+
+def _service_error_text(request: Request, exc) -> str:
+    """Translate known service HTTP errors; leave unknown texts untouched."""
+    if isinstance(exc, HTTPException):
+        detail = exc.detail
+        message = detail.get("message") if isinstance(detail, dict) else str(detail)
+        key = _HTTP_ERROR_KEYS.get(str(message))
+        if key:
+            return _t(request, key)
+    return _http_error_detail(exc)
+
+
+def _item_error_text(request: Request, exc) -> str:
+    """Translate known item/category service errors; fall back to raw text."""
+    message = str(exc)
+    if message in ("Item not found.", "Item not found"):
+        return _t(request, "errors.item_not_found")
+    match = re.match(
+        r"^Item with normalized name '.*' already exists \(ID: (\d+)\)$", message
+    )
+    if match:
+        return _t(request, "errors.item_exists", id=match.group(1))
+    match = re.match(r"^Alias '(.*)' already exists\.$", message)
+    if match:
+        return _t(request, "errors.alias_exists", alias=match.group(1))
+    if message.startswith("Category with normalized name") and message.endswith(
+        "already exists."
+    ):
+        return _t(request, "errors.category_exists")
+    known = {
+        "Parent category not found.": "errors.parent_category_not_found",
+        "An item cannot be merged into itself.": "errors.merge_self",
+        "The destination item is inactive.": "errors.merge_dest_inactive",
+        "The source item is already inactive.": "errors.merge_source_inactive",
+    }
+    key = known.get(message)
+    if key:
+        return _t(request, key)
+    return message
+
+
+def _user_error_text(request: Request, exc) -> str:
+    code = str(exc)
+    key = _USER_ERROR_KEYS.get(code)
+    if not key:
+        return code
+    if code == "weak_password":
+        return _t(request, key, min=user_service.MIN_PASSWORD_LENGTH)
+    return _t(request, key)
 
 
 def _find_item_by_name(db: Session, name: str):
@@ -108,6 +196,36 @@ def _find_item_by_name(db: Session, name: str):
         if norm in aliases:
             return item
     return None
+
+
+# ---------------------------------------------------------------------------
+# Idioma
+# ---------------------------------------------------------------------------
+
+
+def _is_https(request: Request) -> bool:
+    if request.url.scheme == "https":
+        return True
+    forwarded = request.headers.get("x-forwarded-proto", "")
+    return forwarded.split(",")[0].strip().lower() == "https"
+
+
+@public_router.get("/lang/{code}")
+def set_language(request: Request, code: str, next: str = "/web"):
+    if code not in SUPPORTED:
+        raise HTTPException(status_code=404)
+    target = _safe_next(next)
+    response = RedirectResponse(target, status_code=303)
+    response.set_cookie(
+        LANG_COOKIE,
+        code,
+        max_age=LANG_COOKIE_MAX_AGE,
+        httponly=True,
+        samesite="lax",
+        secure=_is_https(request),
+        path="/",
+    )
+    return response
 
 
 # ---------------------------------------------------------------------------
@@ -183,7 +301,7 @@ def login_submit(
         return _login_render(
             request,
             next_path,
-            error="Demasiados intentos fallidos. Espera unos minutos.",
+            error=_t(request, "errors.too_many_attempts"),
             status_code=429,
         )
     if token:
@@ -196,7 +314,7 @@ def login_submit(
         return _login_render(
             request,
             next_path,
-            error="Token incorrecto.",
+            error=_t(request, "errors.token_invalid"),
             status_code=401,
             tab="token",
         )
@@ -206,7 +324,7 @@ def login_submit(
         return _login_render(
             request,
             next_path,
-            error="Usuario o contraseña incorrectos.",
+            error=_t(request, "errors.bad_credentials"),
             status_code=401,
         )
     clear_login_failures(ip)
@@ -243,7 +361,7 @@ def setup_submit(
             "setup.html",
             status_code=401,
             requires_token=True,
-            error="Token incorrecto.",
+            error=_t(request, "errors.token_invalid"),
             username=username,
         )
     try:
@@ -254,7 +372,7 @@ def setup_submit(
             "setup.html",
             status_code=400,
             requires_token=auth_enabled(),
-            error=str(exc),
+            error=_user_error_text(request, exc),
             username=username,
         )
     user_service.touch_login(db, user)
@@ -276,14 +394,16 @@ def logout(request: Request):
 # ---------------------------------------------------------------------------
 
 
-def _ha_error(message: str) -> RedirectResponse:
-    return RedirectResponse(f"/web/login?err={quote(message)}", status_code=302)
+def _ha_error(request: Request, key: str) -> RedirectResponse:
+    return RedirectResponse(
+        f"/web/login?err={quote(_t(request, key))}", status_code=302
+    )
 
 
 @public_router.get("/auth/ha")
-def ha_auth_start():
+def ha_auth_start(request: Request):
     if not ha_sso.is_enabled():
-        return _ha_error("El acceso con Home Assistant no está configurado.")
+        return _ha_error(request, "errors.ha_not_configured")
     authorize_url, cookie_value = ha_sso.start_authorization()
     response = RedirectResponse(authorize_url, status_code=302)
     response.set_cookie(
@@ -306,14 +426,14 @@ async def ha_auth_callback(
     db: Session = Depends(get_db),
 ):
     if not ha_sso.is_enabled():
-        return _ha_error("El acceso con Home Assistant no está configurado.")
+        return _ha_error(request, "errors.ha_not_configured")
     if error or not code:
-        return _ha_error("No se pudo iniciar sesión con Home Assistant.")
+        return _ha_error(request, "errors.ha_login_failed")
     verifier = ha_sso.validate_state(
         state, request.cookies.get(ha_sso.STATE_COOKIE)
     )
     if not verifier:
-        return _ha_error("La solicitud de acceso ha caducado. Inténtalo de nuevo.")
+        return _ha_error(request, "errors.ha_state_expired")
     try:
         access_token = await ha_sso.exchange_code(code, verifier)
         info = await ha_sso.fetch_current_user(access_token)
@@ -323,9 +443,9 @@ async def ha_auth_callback(
         user = user_service.upsert_sso_user(db, ha_user_id, name, is_owner)
     except Exception:
         db.rollback()
-        return _ha_error("No se pudo iniciar sesión con Home Assistant.")
+        return _ha_error(request, "errors.ha_login_failed")
     if not user.active:
-        return _ha_error("Tu usuario está desactivado.")
+        return _ha_error(request, "errors.user_disabled")
     response = RedirectResponse("/web", status_code=303)
     _set_session_cookie(response, make_session_cookie(user))
     response.delete_cookie(ha_sso.STATE_COOKIE, path="/web/auth/ha")
@@ -390,6 +510,7 @@ def box_new_page(request: Request):
 
 @protected_router.post("/boxes/new")
 def box_create(
+    request: Request,
     description: str = Form(""),
     location: str = Form(""),
     nfc_tag: str = Form(""),
@@ -406,8 +527,10 @@ def box_create(
         box = box_service.create_box(db, data)
     except IntegrityError:
         db.rollback()
-        return _redirect("/web/boxes/new", err="Ya existe una caja con ese código o NFC tag.")
-    return _redirect(f"/web/boxes/{box.id}", ok=f"Caja {box.code} creada.")
+        return _redirect("/web/boxes/new", err=_t(request, "errors.box_duplicate"))
+    return _redirect(
+        f"/web/boxes/{box.id}", ok=_t(request, "boxes.created", code=box.code)
+    )
 
 
 def _box_detail_context(db: Session, box) -> dict:
@@ -433,7 +556,7 @@ def box_detail(box_id: int, request: Request, db: Session = Depends(get_db)):
             "not_found.html",
             status_code=404,
             active="boxes",
-            message="Caja no encontrada.",
+            message=_t(request, "errors.box_not_found"),
         )
     return _render(
         request,
@@ -446,6 +569,7 @@ def box_detail(box_id: int, request: Request, db: Session = Depends(get_db)):
 @protected_router.post("/boxes/{box_id}/add")
 def box_add_item(
     box_id: int,
+    request: Request,
     item_id: str = Form(""),
     item_name: str = Form(""),
     quantity: int = Form(1),
@@ -453,7 +577,7 @@ def box_add_item(
 ):
     box = box_service.get_box(db, box_id)
     if not box:
-        return _redirect("/web/boxes", err="Caja no encontrada.")
+        return _redirect("/web/boxes", err=_t(request, "errors.box_not_found"))
     item = None
     if item_id.strip().isdigit():
         detail = item_service.get_item_detail(db, int(item_id))
@@ -464,10 +588,12 @@ def box_add_item(
     if not item:
         return _redirect(
             f"/web/boxes/{box_id}",
-            err="Artículo no encontrado. Créalo más abajo si no existe.",
+            err=_t(request, "errors.item_not_found_create"),
         )
     if quantity < 1:
-        return _redirect(f"/web/boxes/{box_id}", err="La cantidad debe ser mayor que 0.")
+        return _redirect(
+            f"/web/boxes/{box_id}", err=_t(request, "errors.quantity_positive")
+        )
     try:
         movement_service.create_movement(
             db,
@@ -481,16 +607,25 @@ def box_add_item(
         )
     except Exception as exc:
         db.rollback()
-        return _redirect(f"/web/boxes/{box_id}", err=_http_error_detail(exc))
+        return _redirect(
+            f"/web/boxes/{box_id}", err=_service_error_text(request, exc)
+        )
     return _redirect(
         f"/web/boxes/{box_id}",
-        ok=f"Añadidas {quantity} ud de {item.name} a {box.code}.",
+        ok=_t(
+            request,
+            "boxes.item_added",
+            quantity=quantity,
+            name=item.name,
+            code=box.code,
+        ),
     )
 
 
 @protected_router.post("/boxes/{box_id}/create-item")
 def box_create_item(
     box_id: int,
+    request: Request,
     name: str = Form(""),
     category_id: int = Form(...),
     unit: str = Form("ud"),
@@ -499,11 +634,15 @@ def box_create_item(
 ):
     box = box_service.get_box(db, box_id)
     if not box:
-        return _redirect("/web/boxes", err="Caja no encontrada.")
+        return _redirect("/web/boxes", err=_t(request, "errors.box_not_found"))
     if not name.strip():
-        return _redirect(f"/web/boxes/{box_id}", err="El nombre no puede estar vacío.")
+        return _redirect(
+            f"/web/boxes/{box_id}", err=_t(request, "errors.name_empty")
+        )
     if quantity < 1:
-        return _redirect(f"/web/boxes/{box_id}", err="La cantidad debe ser mayor que 0.")
+        return _redirect(
+            f"/web/boxes/{box_id}", err=_t(request, "errors.quantity_positive")
+        )
     try:
         item = item_service.create_item(
             db,
@@ -515,7 +654,9 @@ def box_create_item(
         )
     except ValueError as exc:
         db.rollback()
-        return _redirect(f"/web/boxes/{box_id}", err=str(exc))
+        return _redirect(
+            f"/web/boxes/{box_id}", err=_item_error_text(request, exc)
+        )
     try:
         movement_service.create_movement(
             db,
@@ -529,25 +670,35 @@ def box_create_item(
         )
     except Exception as exc:
         db.rollback()
-        return _redirect(f"/web/boxes/{box_id}", err=_http_error_detail(exc))
+        return _redirect(
+            f"/web/boxes/{box_id}", err=_service_error_text(request, exc)
+        )
     return _redirect(
         f"/web/boxes/{box_id}",
-        ok=f"Artículo {item.name} creado y añadido a {box.code}.",
+        ok=_t(
+            request,
+            "boxes.item_created",
+            name=item.name,
+            code=box.code,
+        ),
     )
 
 
 @protected_router.post("/boxes/{box_id}/remove")
 def box_remove_item(
     box_id: int,
+    request: Request,
     item_id: int = Form(...),
     quantity: int = Form(1),
     db: Session = Depends(get_db),
 ):
     box = box_service.get_box(db, box_id)
     if not box:
-        return _redirect("/web/boxes", err="Caja no encontrada.")
+        return _redirect("/web/boxes", err=_t(request, "errors.box_not_found"))
     if quantity < 1:
-        return _redirect(f"/web/boxes/{box_id}", err="La cantidad debe ser mayor que 0.")
+        return _redirect(
+            f"/web/boxes/{box_id}", err=_t(request, "errors.quantity_positive")
+        )
     try:
         movement_service.create_movement(
             db,
@@ -561,8 +712,13 @@ def box_remove_item(
         )
     except Exception as exc:
         db.rollback()
-        return _redirect(f"/web/boxes/{box_id}", err=_http_error_detail(exc))
-    return _redirect(f"/web/boxes/{box_id}", ok=f"Quitadas {quantity} ud de {box.code}.")
+        return _redirect(
+            f"/web/boxes/{box_id}", err=_service_error_text(request, exc)
+        )
+    return _redirect(
+        f"/web/boxes/{box_id}",
+        ok=_t(request, "boxes.item_removed", quantity=quantity, code=box.code),
+    )
 
 
 def _is_htmx(request: Request) -> bool:
@@ -585,12 +741,7 @@ def _render_contents(
         err_msg=err,
         auth_enabled=auth_enabled(),
     )
-    return templates.TemplateResponse(
-        request=request,
-        name="_box_contents.html",
-        context=context,
-        status_code=status_code,
-    )
+    return render(request, "_box_contents.html", context, status_code=status_code)
 
 
 @protected_router.post("/boxes/{box_id}/items/{item_id}/delta")
@@ -611,9 +762,9 @@ def box_item_delta(
                 "not_found.html",
                 status_code=404,
                 active="boxes",
-                message="Caja no encontrada.",
+                message=_t(request, "errors.box_not_found"),
             )
-        return _redirect("/web/boxes", err="Caja no encontrada.")
+        return _redirect("/web/boxes", err=_t(request, "errors.box_not_found"))
 
     if delta == 0:
         if htmx:
@@ -638,9 +789,11 @@ def box_item_delta(
         if htmx:
             fresh = box_service.get_box(db, box_id)
             return _render_contents(
-                request, db, fresh, err=_http_error_detail(exc), status_code=400
+                request, db, fresh, err=_service_error_text(request, exc), status_code=400
             )
-        return _redirect(f"/web/boxes/{box_id}", err=_http_error_detail(exc))
+        return _redirect(
+            f"/web/boxes/{box_id}", err=_service_error_text(request, exc)
+        )
 
     if htmx:
         fresh = box_service.get_box(db, box_id)
@@ -666,16 +819,17 @@ def box_item_set(
                 "not_found.html",
                 status_code=404,
                 active="boxes",
-                message="Caja no encontrada.",
+                message=_t(request, "errors.box_not_found"),
             )
-        return _redirect("/web/boxes", err="Caja no encontrada.")
+        return _redirect("/web/boxes", err=_t(request, "errors.box_not_found"))
 
     if quantity < 0:
+        message = _t(request, "errors.quantity_non_negative")
         if htmx:
             return _render_contents(
-                request, db, box, err="La cantidad no puede ser negativa.", status_code=400
+                request, db, box, err=message, status_code=400
             )
-        return _redirect(f"/web/boxes/{box_id}", err="La cantidad no puede ser negativa.")
+        return _redirect(f"/web/boxes/{box_id}", err=message)
 
     try:
         movement_service.create_movement(
@@ -693,9 +847,11 @@ def box_item_set(
         if htmx:
             fresh = box_service.get_box(db, box_id)
             return _render_contents(
-                request, db, fresh, err=_http_error_detail(exc), status_code=400
+                request, db, fresh, err=_service_error_text(request, exc), status_code=400
             )
-        return _redirect(f"/web/boxes/{box_id}", err=_http_error_detail(exc))
+        return _redirect(
+            f"/web/boxes/{box_id}", err=_service_error_text(request, exc)
+        )
 
     if htmx:
         fresh = box_service.get_box(db, box_id)
@@ -706,6 +862,7 @@ def box_item_set(
 @protected_router.post("/boxes/{box_id}/transfer")
 def box_transfer_item(
     box_id: int,
+    request: Request,
     item_id: int = Form(...),
     quantity: int = Form(1),
     destination_box_id: int = Form(...),
@@ -713,9 +870,11 @@ def box_transfer_item(
 ):
     box = box_service.get_box(db, box_id)
     if not box:
-        return _redirect("/web/boxes", err="Caja no encontrada.")
+        return _redirect("/web/boxes", err=_t(request, "errors.box_not_found"))
     if quantity < 1:
-        return _redirect(f"/web/boxes/{box_id}", err="La cantidad debe ser mayor que 0.")
+        return _redirect(
+            f"/web/boxes/{box_id}", err=_t(request, "errors.quantity_positive")
+        )
     try:
         movement_service.create_movement(
             db,
@@ -730,13 +889,19 @@ def box_transfer_item(
         )
     except Exception as exc:
         db.rollback()
-        return _redirect(f"/web/boxes/{box_id}", err=_http_error_detail(exc))
-    return _redirect(f"/web/boxes/{box_id}", ok=f"Movidas {quantity} ud a otra caja.")
+        return _redirect(
+            f"/web/boxes/{box_id}", err=_service_error_text(request, exc)
+        )
+    return _redirect(
+        f"/web/boxes/{box_id}",
+        ok=_t(request, "boxes.item_moved", quantity=quantity),
+    )
 
 
 @protected_router.post("/boxes/{box_id}/edit")
 def box_edit(
     box_id: int,
+    request: Request,
     description: str = Form(""),
     location: str = Form(""),
     nfc_tag: str = Form(""),
@@ -745,7 +910,7 @@ def box_edit(
 ):
     box = box_service.get_box(db, box_id)
     if not box:
-        return _redirect("/web/boxes", err="Caja no encontrada.")
+        return _redirect("/web/boxes", err=_t(request, "errors.box_not_found"))
     try:
         box_service.update_box(
             db,
@@ -759,18 +924,24 @@ def box_edit(
         )
     except IntegrityError:
         db.rollback()
-        return _redirect(f"/web/boxes/{box_id}", err="Ese NFC tag ya pertenece a otra caja.")
-    return _redirect(f"/web/boxes/{box_id}", ok="Caja actualizada.")
+        return _redirect(
+            f"/web/boxes/{box_id}", err=_t(request, "errors.nfc_taken")
+        )
+    return _redirect(
+        f"/web/boxes/{box_id}", ok=_t(request, "boxes.updated")
+    )
 
 
 @protected_router.post("/boxes/{box_id}/delete")
-def box_deactivate(box_id: int, db: Session = Depends(get_db)):
+def box_deactivate(box_id: int, request: Request, db: Session = Depends(get_db)):
     box = box_service.get_box(db, box_id)
     if not box:
-        return _redirect("/web/boxes", err="Caja no encontrada.")
+        return _redirect("/web/boxes", err=_t(request, "errors.box_not_found"))
     box.active = False
     db.commit()
-    return _redirect("/web/boxes", ok=f"Caja {box.code} dada de baja.")
+    return _redirect(
+        "/web/boxes", ok=_t(request, "boxes.deactivated", code=box.code)
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -779,15 +950,19 @@ def box_deactivate(box_id: int, db: Session = Depends(get_db)):
 
 
 @protected_router.post("/categories")
-def category_create(name: str = Form(""), db: Session = Depends(get_db)):
+def category_create(request: Request, name: str = Form(""), db: Session = Depends(get_db)):
     if not name.strip():
-        return _redirect("/web/items", err="El nombre de la categoría no puede estar vacío.")
+        return _redirect(
+            "/web/items", err=_t(request, "errors.category_name_empty")
+        )
     try:
         category = category_service.create_category(db, CategoryCreate(name=name.strip()))
     except ValueError as exc:
         db.rollback()
-        return _redirect("/web/items", err=str(exc))
-    return _redirect("/web/items", ok=f"Categoría {category.name} creada.")
+        return _redirect("/web/items", err=_item_error_text(request, exc))
+    return _redirect(
+        "/web/items", ok=_t(request, "items.created", name=category.name)
+    )
 
 
 @protected_router.get("/items")
@@ -839,7 +1014,7 @@ def item_create(
             active="items",
             categories=categories,
             values={"name": name, "description": description, "unit": unit},
-            err_msg="El nombre no puede estar vacío.",
+            err_msg=_t(request, "errors.name_empty"),
         )
     alias_list = [a.strip() for a in aliases.split(",") if a.strip()]
     try:
@@ -862,7 +1037,7 @@ def item_create(
             active="items",
             categories=categories,
             values={"name": name, "description": description, "unit": unit},
-            err_msg=str(exc),
+            err_msg=_item_error_text(request, exc),
         )
     detail = item_service.get_item_detail(db, item.id)
     similar = item_service.find_similar(db, name.strip(), exclude_id=item.id)
@@ -885,7 +1060,7 @@ def _item_detail_response(
             "not_found.html",
             status_code=404,
             active="items",
-            message="Artículo no encontrado.",
+            message=_t(request, "errors.item_not_found"),
         )
     items, _ = item_service.get_items(db, limit=500)
     categories = category_service.get_categories(db)
@@ -913,24 +1088,33 @@ def item_detail(item_id: int, request: Request, db: Session = Depends(get_db)):
 @protected_router.post("/items/{item_id}/aliases")
 def item_add_alias(
     item_id: int,
+    request: Request,
     alias: str = Form(""),
     db: Session = Depends(get_db),
 ):
     if not alias.strip():
-        return _redirect(f"/web/items/{item_id}", err="El alias no puede estar vacío.")
+        return _redirect(
+            f"/web/items/{item_id}", err=_t(request, "errors.alias_empty")
+        )
     try:
         item_service.add_alias(db, item_id, alias.strip())
     except LookupError as exc:
-        return _redirect("/web/items", err=str(exc))
+        return _redirect("/web/items", err=_item_error_text(request, exc))
     except ValueError as exc:
         db.rollback()
-        return _redirect(f"/web/items/{item_id}", err=str(exc))
-    return _redirect(f"/web/items/{item_id}", ok=f"Alias '{alias.strip()}' añadido.")
+        return _redirect(
+            f"/web/items/{item_id}", err=_item_error_text(request, exc)
+        )
+    return _redirect(
+        f"/web/items/{item_id}",
+        ok=_t(request, "items.alias_added", alias=alias.strip()),
+    )
 
 
 @protected_router.post("/items/{item_id}/merge")
 def item_merge(
     item_id: int,
+    request: Request,
     into_item_id: str = Form(""),
     into_item_name: str = Form(""),
     db: Session = Depends(get_db),
@@ -943,34 +1127,44 @@ def item_merge(
         if target:
             target_id = target.id
     if target_id is None:
-        return _redirect(f"/web/items/{item_id}", err="Elige un artículo destino válido.")
+        return _redirect(
+            f"/web/items/{item_id}", err=_t(request, "errors.merge_target")
+        )
     try:
         summary = item_service.merge_items(db, item_id, target_id)
     except LookupError as exc:
-        return _redirect(f"/web/items/{item_id}", err=str(exc))
+        return _redirect(
+            f"/web/items/{item_id}", err=_item_error_text(request, exc)
+        )
     except ValueError as exc:
         db.rollback()
-        return _redirect(f"/web/items/{item_id}", err=str(exc))
+        return _redirect(
+            f"/web/items/{item_id}", err=_item_error_text(request, exc)
+        )
     return _redirect(
         f"/web/items/{summary['into_item_id']}",
-        ok=(
-            "Artículo fusionado: "
-            f"{summary['quantity_moved']} ud, {summary['movements_moved']} movimientos, "
-            f"{summary['aliases_moved']} alias."
+        ok=_t(
+            request,
+            "items.merged",
+            quantity=summary["quantity_moved"],
+            movements=summary["movements_moved"],
+            aliases=summary["aliases_moved"],
         ),
     )
 
 
 @protected_router.post("/items/{item_id}/delete")
-def item_deactivate(item_id: int, db: Session = Depends(get_db)):
+def item_deactivate(item_id: int, request: Request, db: Session = Depends(get_db)):
     detail = item_service.get_item_detail(db, item_id)
     if not detail:
-        return _redirect("/web/items", err="Artículo no encontrado.")
+        return _redirect("/web/items", err=_t(request, "errors.item_not_found"))
     item = db.query(Item).filter(Item.id == item_id).first()
     if item:
         item.active = False
         db.commit()
-    return _redirect("/web/items", ok=f"Artículo {detail['name']} dado de baja.")
+    return _redirect(
+        "/web/items", ok=_t(request, "items.deactivated", name=detail["name"])
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -1032,6 +1226,7 @@ def users_list(request: Request, db: Session = Depends(get_db)):
 
 @protected_router.post("/users")
 def users_create(
+    request: Request,
     username: str = Form(""),
     password: str = Form(""),
     role: str = Form("viewer"),
@@ -1041,8 +1236,10 @@ def users_create(
         user = user_service.create_user(db, username, password, role)
     except ValueError as exc:
         db.rollback()
-        return _redirect("/web/users", err=str(exc))
-    return _redirect("/web/users", ok=f"Usuario {user.username} creado.")
+        return _redirect("/web/users", err=_user_error_text(request, exc))
+    return _redirect(
+        "/web/users", ok=_t(request, "users.created", username=user.username)
+    )
 
 
 def _user_or_error(db: Session, user_id: int):
@@ -1054,17 +1251,22 @@ def _user_or_error(db: Session, user_id: int):
 
 @protected_router.post("/users/{user_id}/role")
 def users_set_role(
-    user_id: int, role: str = Form("viewer"), db: Session = Depends(get_db)
+    user_id: int,
+    request: Request,
+    role: str = Form("viewer"),
+    db: Session = Depends(get_db),
 ):
     user = _user_or_error(db, user_id)
     if user is None:
-        return _redirect("/web/users", err="Usuario no encontrado.")
+        return _redirect("/web/users", err=_t(request, "errors.user_not_found"))
     try:
         user_service.set_role(db, user, role)
     except ValueError as exc:
         db.rollback()
-        return _redirect("/web/users", err=str(exc))
-    return _redirect("/web/users", ok=f"Rol de {user.username} actualizado.")
+        return _redirect("/web/users", err=_user_error_text(request, exc))
+    return _redirect(
+        "/web/users", ok=_t(request, "users.role_updated", username=user.username)
+    )
 
 
 @protected_router.post("/users/{user_id}/password")
@@ -1076,13 +1278,16 @@ def users_set_password(
 ):
     user = _user_or_error(db, user_id)
     if user is None:
-        return _redirect("/web/users", err="Usuario no encontrado.")
+        return _redirect("/web/users", err=_t(request, "errors.user_not_found"))
     try:
         user_service.set_password(db, user, password)
     except ValueError as exc:
         db.rollback()
-        return _redirect("/web/users", err=str(exc))
-    response = _redirect("/web/users", ok=f"Contraseña de {user.username} actualizada.")
+        return _redirect("/web/users", err=_user_error_text(request, exc))
+    response = _redirect(
+        "/web/users",
+        ok=_t(request, "users.password_updated", username=user.username),
+    )
     session = getattr(request.state, "web_session", None)
     if session and not session.is_token and session.uid == user.id:
         _set_session_cookie(response, make_session_cookie(user))
@@ -1091,30 +1296,39 @@ def users_set_password(
 
 @protected_router.post("/users/{user_id}/active")
 def users_set_active(
-    user_id: int, active: str = Form("false"), db: Session = Depends(get_db)
+    user_id: int,
+    request: Request,
+    active: str = Form("false"),
+    db: Session = Depends(get_db),
 ):
     user = _user_or_error(db, user_id)
     if user is None:
-        return _redirect("/web/users", err="Usuario no encontrado.")
+        return _redirect("/web/users", err=_t(request, "errors.user_not_found"))
     desired = active.strip().lower() in ("true", "1", "yes", "on")
     try:
         user_service.set_active(db, user, desired)
     except ValueError as exc:
         db.rollback()
-        return _redirect("/web/users", err=str(exc))
-    state = "activado" if desired else "desactivado"
-    return _redirect("/web/users", ok=f"Usuario {user.username} {state}.")
+        return _redirect("/web/users", err=_user_error_text(request, exc))
+    key = "users.activated" if desired else "users.deactivated"
+    return _redirect(
+        "/web/users", ok=_t(request, key, username=user.username)
+    )
 
 
 @protected_router.post("/users/{user_id}/delete")
-def users_delete(user_id: int, db: Session = Depends(get_db)):
+def users_delete(
+    user_id: int, request: Request, db: Session = Depends(get_db)
+):
     user = _user_or_error(db, user_id)
     if user is None:
-        return _redirect("/web/users", err="Usuario no encontrado.")
+        return _redirect("/web/users", err=_t(request, "errors.user_not_found"))
     name = user.username
     try:
         user_service.delete_user(db, user)
     except ValueError as exc:
         db.rollback()
-        return _redirect("/web/users", err=str(exc))
-    return _redirect("/web/users", ok=f"Usuario {name} borrado.")
+        return _redirect("/web/users", err=_user_error_text(request, exc))
+    return _redirect(
+        "/web/users", ok=_t(request, "users.deleted", username=name)
+    )

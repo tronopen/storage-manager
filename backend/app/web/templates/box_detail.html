@@ -2,14 +2,14 @@
 {% block title %}{{ box.code }} · Storage Manager{% endblock %}
 {% block content %}
 <div class="actions row-split mb-05">
-  <h1 class="m-0">{{ box.code }} {% if not box.active %}<span class="badge inactive">Inactiva</span>{% endif %}</h1>
+  <h1 class="m-0">{{ box.code }} {% if not box.active %}<span class="badge inactive">{{ t('box_detail.inactive') }}</span>{% endif %}</h1>
   <div class="actions">
-    <a class="btn secondary" href="/web/movements?box_id={{ box.id }}">Movimientos</a>
-    <a class="btn secondary" href="/web/boxes">Volver</a>
+    <a class="btn secondary" href="/web/movements?box_id={{ box.id }}">{{ t('box_detail.movements') }}</a>
+    <a class="btn secondary" href="/web/boxes">{{ t('box_detail.back') }}</a>
   </div>
 </div>
 <p class="muted mt-0">
-  {{ box.description or 'Sin descripción' }} · {{ box.location or 'Sin ubicación' }}
+  {{ box.description or t('box_detail.no_description') }} · {{ box.location or t('box_detail.no_location') }}
   {% if box.nfc_tag %} · NFC: {{ box.nfc_tag }}{% endif %}
 </p>
 
@@ -17,84 +17,84 @@
 
 <div class="grid two">
   <div class="card">
-    <h2 class="mt-0">Añadir artículo existente</h2>
+    <h2 class="mt-0">{{ t('box_detail.add_existing') }}</h2>
     <form class="stack" method="post" action="/web/boxes/{{ box.id }}/add">
       <div class="field">
-        <label for="item_name">Artículo (nombre o alias)</label>
-        <input id="item_name" type="text" name="item_name" list="items-datalist" required autocomplete="off" placeholder="Escribe para buscar…">
+        <label for="item_name">{{ t('box_detail.item_label') }}</label>
+        <input id="item_name" type="text" name="item_name" list="items-datalist" required autocomplete="off" placeholder="{{ t('box_detail.item_placeholder') }}">
         <datalist id="items-datalist">
           {% for it in items %}<option value="{{ it.name }}"></option>{% endfor %}
         </datalist>
       </div>
       <div class="field">
-        <label for="add-qty">Cantidad</label>
+        <label for="add-qty">{{ t('box_detail.quantity_label') }}</label>
         <input id="add-qty" type="number" name="quantity" min="1" value="1" required>
       </div>
-      <div class="actions"><button type="submit">Añadir a la caja</button></div>
+      <div class="actions"><button type="submit">{{ t('box_detail.add_submit') }}</button></div>
     </form>
   </div>
 
   <div class="card">
-    <h2 class="mt-0">Crear artículo y añadir</h2>
+    <h2 class="mt-0">{{ t('box_detail.create_item_heading') }}</h2>
     {% if categories %}
     <form class="stack" method="post" action="/web/boxes/{{ box.id }}/create-item">
       <div class="field">
-        <label for="new-name">Nombre</label>
+        <label for="new-name">{{ t('box_detail.name_label') }}</label>
         <input id="new-name" type="text" name="name" required maxlength="200">
       </div>
       <div class="field">
-        <label for="new-category">Categoría</label>
+        <label for="new-category">{{ t('box_detail.category_label') }}</label>
         <select id="new-category" name="category_id" required>
           {% for c in categories %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
         </select>
       </div>
       <div class="grid two gap-05">
         <div class="field">
-          <label for="new-unit">Unidad</label>
+          <label for="new-unit">{{ t('box_detail.unit_label') }}</label>
           <input id="new-unit" type="text" name="unit" value="ud" maxlength="20">
         </div>
         <div class="field">
-          <label for="new-qty">Cantidad</label>
+          <label for="new-qty">{{ t('box_detail.quantity_label') }}</label>
           <input id="new-qty" type="number" name="quantity" min="1" value="1" required>
         </div>
       </div>
-      <div class="actions"><button type="submit">Crear y añadir</button></div>
+      <div class="actions"><button type="submit">{{ t('box_detail.create_submit') }}</button></div>
     </form>
     {% else %}
-    <p class="muted">No hay categorías todavía. <a href="/web/items">Crea una en Artículos</a>.</p>
+    <p class="muted">{{ t('box_detail.no_categories') }} <a href="/web/items">{{ t('box_detail.create_category_link') }}</a>.</p>
     {% endif %}
   </div>
 </div>
 
 <div class="card">
-  <h2 class="mt-0">Editar caja</h2>
+  <h2 class="mt-0">{{ t('box_detail.edit_heading') }}</h2>
   <form class="stack" method="post" action="/web/boxes/{{ box.id }}/edit">
     <div class="grid two">
       <div class="field">
-        <label for="edit-description">Descripción</label>
+        <label for="edit-description">{{ t('box_detail.description_label') }}</label>
         <input id="edit-description" type="text" name="description" value="{{ box.description or '' }}" maxlength="1000">
       </div>
       <div class="field">
-        <label for="edit-location">Ubicación</label>
+        <label for="edit-location">{{ t('box_detail.location_label') }}</label>
         <input id="edit-location" type="text" name="location" value="{{ box.location or '' }}" maxlength="200">
       </div>
       <div class="field">
-        <label for="edit-nfc">NFC tag</label>
+        <label for="edit-nfc">{{ t('box_detail.nfc_label') }}</label>
         <input id="edit-nfc" type="text" name="nfc_tag" value="{{ box.nfc_tag or '' }}" maxlength="255">
       </div>
       <div class="field">
-        <label for="edit-capacity">Nota de capacidad</label>
+        <label for="edit-capacity">{{ t('box_detail.capacity_label') }}</label>
         <input id="edit-capacity" type="text" name="capacity_note" value="{{ box.capacity_note or '' }}" maxlength="100">
       </div>
     </div>
     <div class="actions">
-      <button type="submit">Guardar cambios</button>
+      <button type="submit">{{ t('box_detail.save') }}</button>
     </div>
   </form>
   {% if box.active %}
   <form method="post" action="/web/boxes/{{ box.id }}/delete"
-        onsubmit="return confirm('¿Dar de baja la caja {{ box.code }}?');" class="mt-1">
-    <button class="danger" type="submit">Dar de baja (borrado lógico)</button>
+        onsubmit='return confirm({{ t('box_detail.deactivate_confirm', code=box.code)|tojson }});' class="mt-1">
+    <button class="danger" type="submit">{{ t('box_detail.deactivate') }}</button>
   </form>
   {% endif %}
 </div>

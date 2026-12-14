@@ -1,41 +1,41 @@
 {% extends "base.html" %}
-{% block title %}Nuevo artículo · Storage Manager{% endblock %}
+{% block title %}{{ t('item_new.title') }}{% endblock %}
 {% block content %}
-<h1>Nuevo artículo</h1>
+<h1>{{ t('item_new.heading') }}</h1>
 <div class="card narrow-580">
   {% if categories %}
   <form class="stack" method="post" action="/web/items/new">
     <div class="field">
-      <label for="name">Nombre</label>
+      <label for="name">{{ t('item_new.name_label') }}</label>
       <input id="name" type="text" name="name" required maxlength="200" value="{{ values.get('name', '') }}">
     </div>
     <div class="field">
-      <label for="description">Descripción (opcional)</label>
+      <label for="description">{{ t('item_new.description_label') }}</label>
       <textarea id="description" name="description" rows="2" maxlength="2000">{{ values.get('description', '') }}</textarea>
     </div>
     <div class="grid two gap-075">
       <div class="field">
-        <label for="category_id">Categoría</label>
+        <label for="category_id">{{ t('item_new.category_label') }}</label>
         <select id="category_id" name="category_id" required>
           {% for c in categories %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
         </select>
       </div>
       <div class="field">
-        <label for="unit">Unidad</label>
+        <label for="unit">{{ t('item_new.unit_label') }}</label>
         <input id="unit" type="text" name="unit" value="{{ values.get('unit', 'ud') }}" maxlength="20">
       </div>
     </div>
     <div class="field">
-      <label for="aliases">Alias (separados por comas, opcional)</label>
-      <input id="aliases" type="text" name="aliases" placeholder="pendrive, memoria usb">
+      <label for="aliases">{{ t('item_new.aliases_label') }}</label>
+      <input id="aliases" type="text" name="aliases" placeholder="{{ t('item_new.aliases_placeholder') }}">
     </div>
     <div class="actions">
-      <button type="submit">Crear artículo</button>
-      <a class="btn secondary" href="/web/items">Cancelar</a>
+      <button type="submit">{{ t('item_new.submit') }}</button>
+      <a class="btn secondary" href="/web/items">{{ t('item_new.cancel') }}</a>
     </div>
   </form>
   {% else %}
-  <p class="muted">Primero necesitas una categoría. <a href="/web/items">Crear categoría</a>.</p>
+  <p class="muted">{{ t('item_new.need_category') }} <a href="/web/items">{{ t('item_new.create_category_link') }}</a>.</p>
   {% endif %}
 </div>
 {% endblock %}
