@@ -63,7 +63,16 @@ class StorageBoxesSensor(StorageManagerSensor):
 
     @property
     def extra_state_attributes(self) -> dict:
-        return {"boxes": {box["code"]: box["description"] for box in self.coordinator.data["boxes"]}}
+        boxes = self.coordinator.data["boxes"]
+        return {
+            "boxes": {box["code"]: box["description"] for box in boxes},
+            # nfc_tag -> código de caja, para resolver tag_scanned en automatizaciones
+            "tags": {
+                box["nfc_tag"]: box["code"]
+                for box in boxes
+                if box.get("nfc_tag")
+            },
+        }
 
 
 class StorageItemsSensor(StorageManagerSensor):
