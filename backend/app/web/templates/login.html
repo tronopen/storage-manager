@@ -4,8 +4,10 @@
 <div class="login-wrap">
   <div class="card">
     <h1>Storage Manager</h1>
-    <p class="muted">Introduce el token de acceso (API_TOKEN) para administrar el inventario.</p>
     {% if error %}<div class="flash err">{{ error }}</div>{% endif %}
+    {% set active_tab = tab if (show_token and tab == 'token') else 'user' %}
+    {% if active_tab == 'token' %}
+    <p class="muted">Introduce el token de acceso (API_TOKEN) como llave de emergencia.</p>
     <form class="stack" method="post" action="/web/login">
       <input type="hidden" name="next" value="{{ next_path }}">
       <div class="field">
@@ -14,8 +16,32 @@
       </div>
       <div class="actions">
         <button type="submit">Entrar</button>
+        <a class="btn secondary" href="/web/login?next={{ next_path | urlencode }}">Volver</a>
       </div>
     </form>
+    {% else %}
+    <p class="muted">Entra con tu usuario y contraseña.</p>
+    <form class="stack" method="post" action="/web/login">
+      <input type="hidden" name="next" value="{{ next_path }}">
+      <div class="field">
+        <label for="username">Usuario</label>
+        <input id="username" name="username" type="text" required autofocus autocomplete="username">
+      </div>
+      <div class="field">
+        <label for="password">Contraseña</label>
+        <input id="password" name="password" type="password" required autocomplete="current-password">
+      </div>
+      <div class="actions">
+        <button type="submit">Entrar</button>
+      </div>
+    </form>
+    {% if ha_enabled %}
+    <p><a class="btn secondary" href="/web/auth/ha">Entrar con Home Assistant</a></p>
+    {% endif %}
+    {% if show_token %}
+    <p class="muted"><a href="/web/login?tab=token">Entrar con token</a></p>
+    {% endif %}
+    {% endif %}
   </div>
 </div>
 {% endblock %}

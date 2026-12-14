@@ -9,7 +9,7 @@ from sqlalchemy import text
 import app.database
 from app.main import app as fastapi_app
 
-TABLES = "movements, box_inventory, item_alias, items, categories, boxes"
+TABLES = "web_users, movements, box_inventory, item_alias, items, categories, boxes"
 
 pytestmark = pytest.mark.skipif(
     not os.environ.get("POSTGRES_DB", "").endswith("_test"),
@@ -29,6 +29,14 @@ def client():
 
 
 def test_web_full_flow(client):
+    # First-run setup creates the local admin and logs in.
+    r = client.post(
+        "/web/setup",
+        data={"username": "admin", "password": "admin-pass-123"},
+        follow_redirects=False,
+    )
+    assert r.status_code == 303
+
     # Crear categoría y caja desde la web
     r = client.post("/web/categories", data={"name": "Herramientas"}, follow_redirects=False)
     assert r.status_code == 303
@@ -151,3 +159,79 @@ def test_web_full_flow(client):
     r = client.post(f"/web/boxes/{box_id}/delete", follow_redirects=False)
     assert r.status_code == 303
     assert client.get(f"/api/boxes/{box_id}").json()["active"] is False
+
+
+def test_web_users_flow(client):
+    """setup -> login -> create viewer -> viewer read-only -> password reset."""
+    t = TestClient(fastapi_app)
+
+    # First-run setup creates the admin and logs in.
+    r = t.post(
+        "/web/setup",
+        data={"username": "admin", "password": "admin-pass-123"},
+        follow_redirects=False,
+    )
+    assert r.status_code == 303
+    assert r.headers["location"] == "/web"
+
+    # Logout and login with the local user.
+    r = t.post("/web/logout", follow_redirects=False)
+    assert r.status_code == 303
+    r = t.post(
+        "/web/login",
+        data={"username": "admin", "password": "wrong-password"},
+        follow_redirects=False,
+    )
+    assert r.status_code == 401
+    r = t.post(
+        "/web/login",
+        data={"username": "admin", "password": "admin-pass-123"},
+        follow_redirects=False,
+    )
+    assert r.status_code == 303
+    assert r.headers["location"] == "/web"
+
+    # Admin creates a viewer from the users panel.
+    r = t.post(
+        "/web/users",
+        data={"username": "lector", "password": "lector-pass-123", "role": "viewer"},
+        follow_redirects=False,
+    )
+    assert r.status_code == 303
+    page = t.get("/web/users")
+    assert page.status_code == 200
+    assert "lector" in page.text
+
+    # A second client logs in as viewer: GET allowed, POST and /web/users 403.
+    viewer = TestClient(fastapi_app)
+    r = viewer.post(
+        "/web/login",
+        data={"username": "lector", "password": "lector-pass-123"},
+        follow_redirects=False,
+    )
+    assert r.status_code == 303
+    assert viewer.get("/web").status_code == 200
+    r = viewer.post("/web/categories", data={"name": "No permitido"}, follow_redirects=False)
+    assert r.status_code == 403
+    assert viewer.get("/web/users").status_code == 403
+
+    # Admin resets the viewer password: the old viewer session is invalidated.
+    with app.database.engine.connect() as conn:
+        viewer_id = conn.execute(
+            text("SELECT id FROM web_users WHERE username_norm = 'lector'")
+        ).scalar_one()
+    r = t.post(
+        f"/web/users/{viewer_id}/password",
+        data={"password": "lector-pass-456"},
+        follow_redirects=False,
+    )
+    assert r.status_code == 303
+    r = viewer.get("/web", follow_redirects=False)
+    assert r.status_code == 302
+    assert r.headers["location"].startswith("/web/login")
+    r = viewer.post(
+        "/web/login",
+        data={"username": "lector", "password": "lector-pass-456"},
+        follow_redirects=False,
+    )
+    assert r.status_code == 303

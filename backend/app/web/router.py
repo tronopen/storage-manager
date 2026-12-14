@@ -7,7 +7,7 @@ duplicar lógica: los contratos /api no cambian.
 
 from pathlib import Path
 from types import SimpleNamespace
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 
 from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import RedirectResponse
@@ -27,16 +27,22 @@ from app.services import (
     category_service,
     item_service,
     movement_service,
+    user_service,
 )
 from app.services.normalize import normalize_name
+from app.web import ha_sso
 from app.web.auth import (
     SESSION_COOKIE,
     SESSION_MAX_AGE,
     auth_enabled,
     check_token,
-    is_valid_session,
+    clear_login_failures,
+    is_rate_limited,
     make_session_cookie,
+    make_token_session_cookie,
+    record_login_failure,
     require_web_auth,
+    resolve_session,
 )
 
 TEMPLATES_DIR = Path(__file__).resolve().parent / "templates"
@@ -66,6 +72,10 @@ def _redirect(path: str, ok: str | None = None, err: str | None = None) -> Redir
 
 def _render(request: Request, template: str, status_code: int = 200, **context):
     context.setdefault("auth_enabled", auth_enabled())
+    session = getattr(request.state, "web_session", None)
+    context.setdefault("current_session", session)
+    context.setdefault("current_user_name", session.label if session else "")
+    context.setdefault("is_admin", bool(session and session.is_admin))
     context["ok_msg"] = request.query_params.get("ok")
     context["err_msg"] = request.query_params.get("err")
     return templates.TemplateResponse(
@@ -105,38 +115,150 @@ def _find_item_by_name(db: Session, name: str):
 # ---------------------------------------------------------------------------
 
 
+def _login_render(
+    request: Request,
+    next_path: str,
+    error: str | None = None,
+    status_code: int = 200,
+    tab: str = "",
+    has_users: bool = True,
+):
+    return _render(
+        request,
+        "login.html",
+        status_code=status_code,
+        next_path=next_path,
+        error=error,
+        tab=tab,
+        has_users=has_users,
+        show_token=auth_enabled(),
+        ha_enabled=ha_sso.is_enabled(),
+    )
+
+
+def _set_session_cookie(response: RedirectResponse, cookie_value: str) -> None:
+    response.set_cookie(
+        SESSION_COOKIE,
+        cookie_value,
+        max_age=SESSION_MAX_AGE,
+        httponly=True,
+        samesite="lax",
+        path="/",
+    )
+
+
+def _client_ip(request: Request) -> str:
+    if request.client and request.client.host:
+        return request.client.host
+    return "unknown"
+
+
 @public_router.get("/login")
-def login_page(request: Request, next: str = "/web"):
-    if not auth_enabled() or is_valid_session(request.cookies.get(SESSION_COOKIE)):
-        return RedirectResponse(_safe_next(next), status_code=302)
-    return _render(request, "login.html", next_path=_safe_next(next), error=None)
+def login_page(
+    request: Request,
+    next: str = "/web",
+    tab: str = "",
+    db: Session = Depends(get_db),
+):
+    next_path = _safe_next(next)
+    if resolve_session(request.cookies.get(SESSION_COOKIE), db) is not None:
+        return RedirectResponse(next_path, status_code=302)
+    if user_service.count_active_users(db) == 0:
+        return RedirectResponse("/web/setup", status_code=302)
+    return _login_render(request, next_path, tab=tab)
 
 
 @public_router.post("/login")
 def login_submit(
     request: Request,
+    username: str = Form(""),
+    password: str = Form(""),
     token: str = Form(""),
     next: str = Form("/web"),
+    db: Session = Depends(get_db),
 ):
     next_path = _safe_next(next)
-    if not check_token(token):
+    ip = _client_ip(request)
+    if is_rate_limited(ip):
+        return _login_render(
+            request,
+            next_path,
+            error="Demasiados intentos fallidos. Espera unos minutos.",
+            status_code=429,
+        )
+    if token:
+        if auth_enabled() and check_token(token):
+            clear_login_failures(ip)
+            response = RedirectResponse(next_path, status_code=303)
+            _set_session_cookie(response, make_token_session_cookie())
+            return response
+        record_login_failure(ip)
+        return _login_render(
+            request,
+            next_path,
+            error="Token incorrecto.",
+            status_code=401,
+            tab="token",
+        )
+    user = user_service.authenticate(db, username, password)
+    if user is None:
+        record_login_failure(ip)
+        return _login_render(
+            request,
+            next_path,
+            error="Usuario o contraseña incorrectos.",
+            status_code=401,
+        )
+    clear_login_failures(ip)
+    response = RedirectResponse(next_path, status_code=303)
+    _set_session_cookie(response, make_session_cookie(user))
+    return response
+
+
+@public_router.get("/setup")
+def setup_page(request: Request, db: Session = Depends(get_db)):
+    if user_service.count_active_users(db) > 0:
+        return RedirectResponse("/web/login", status_code=302)
+    return _render(
+        request,
+        "setup.html",
+        requires_token=auth_enabled(),
+        error=None,
+    )
+
+
+@public_router.post("/setup")
+def setup_submit(
+    request: Request,
+    username: str = Form(""),
+    password: str = Form(""),
+    token: str = Form(""),
+    db: Session = Depends(get_db),
+):
+    if user_service.count_active_users(db) > 0:
+        return RedirectResponse("/web/login", status_code=302)
+    if auth_enabled() and not check_token(token):
         return _render(
             request,
-            "login.html",
+            "setup.html",
             status_code=401,
-            next_path=next_path,
+            requires_token=True,
             error="Token incorrecto.",
+            username=username,
         )
-    response = RedirectResponse(next_path, status_code=303)
-    if auth_enabled():
-        response.set_cookie(
-            SESSION_COOKIE,
-            make_session_cookie(),
-            max_age=SESSION_MAX_AGE,
-            httponly=True,
-            samesite="lax",
-            path="/",
+    try:
+        user = user_service.create_user(db, username, password, "admin")
+    except ValueError as exc:
+        return _render(
+            request,
+            "setup.html",
+            status_code=400,
+            requires_token=auth_enabled(),
+            error=str(exc),
+            username=username,
         )
+    response = RedirectResponse("/web", status_code=303)
+    _set_session_cookie(response, make_session_cookie(user))
     return response
 
 
@@ -145,6 +267,67 @@ def login_submit(
 def logout(request: Request):
     response = RedirectResponse("/web/login" if auth_enabled() else "/web", status_code=303)
     response.delete_cookie(SESSION_COOKIE, path="/")
+    return response
+
+
+# ---------------------------------------------------------------------------
+# Home Assistant SSO (OAuth2 + PKCE)
+# ---------------------------------------------------------------------------
+
+
+def _ha_error(message: str) -> RedirectResponse:
+    return RedirectResponse(f"/web/login?err={quote(message)}", status_code=302)
+
+
+@public_router.get("/auth/ha")
+def ha_auth_start():
+    if not ha_sso.is_enabled():
+        return _ha_error("El acceso con Home Assistant no está configurado.")
+    authorize_url, cookie_value = ha_sso.start_authorization()
+    response = RedirectResponse(authorize_url, status_code=302)
+    response.set_cookie(
+        ha_sso.STATE_COOKIE,
+        cookie_value,
+        max_age=ha_sso.STATE_MAX_AGE,
+        httponly=True,
+        samesite="lax",
+        path="/web/auth/ha",
+    )
+    return response
+
+
+@public_router.get("/auth/ha/callback")
+async def ha_auth_callback(
+    request: Request,
+    code: str = "",
+    state: str = "",
+    error: str = "",
+    db: Session = Depends(get_db),
+):
+    if not ha_sso.is_enabled():
+        return _ha_error("El acceso con Home Assistant no está configurado.")
+    if error or not code:
+        return _ha_error("No se pudo iniciar sesión con Home Assistant.")
+    verifier = ha_sso.validate_state(
+        state, request.cookies.get(ha_sso.STATE_COOKIE)
+    )
+    if not verifier:
+        return _ha_error("La solicitud de acceso ha caducado. Inténtalo de nuevo.")
+    try:
+        access_token = await ha_sso.exchange_code(code, verifier)
+        info = await ha_sso.fetch_current_user(access_token)
+        ha_user_id = str(info.get("id"))
+        name = info.get("name") or info.get("username") or f"ha-{ha_user_id}"
+        is_owner = bool(info.get("is_owner"))
+        user = user_service.upsert_sso_user(db, ha_user_id, name, is_owner)
+    except Exception:
+        db.rollback()
+        return _ha_error("No se pudo iniciar sesión con Home Assistant.")
+    if not user.active:
+        return _ha_error("Tu usuario está desactivado.")
+    response = RedirectResponse("/web", status_code=303)
+    _set_session_cookie(response, make_session_cookie(user))
+    response.delete_cookie(ha_sso.STATE_COOKIE, path="/web/auth/ha")
     return response
 
 
@@ -833,3 +1016,104 @@ def movements_list(
         box_filter=box_id,
         item_filter=item_id,
     )
+
+
+# ---------------------------------------------------------------------------
+# Usuarios (solo admin, comprobado en require_web_auth)
+# ---------------------------------------------------------------------------
+
+
+@protected_router.get("/users")
+def users_list(request: Request, db: Session = Depends(get_db)):
+    users = user_service.list_users(db)
+    return _render(request, "users.html", active="users", users=users)
+
+
+@protected_router.post("/users")
+def users_create(
+    username: str = Form(""),
+    password: str = Form(""),
+    role: str = Form("viewer"),
+    db: Session = Depends(get_db),
+):
+    try:
+        user = user_service.create_user(db, username, password, role)
+    except ValueError as exc:
+        db.rollback()
+        return _redirect("/web/users", err=str(exc))
+    return _redirect("/web/users", ok=f"Usuario {user.username} creado.")
+
+
+def _user_or_error(db: Session, user_id: int):
+    user = user_service.get_by_id(db, user_id)
+    if user is None:
+        return None
+    return user
+
+
+@protected_router.post("/users/{user_id}/role")
+def users_set_role(
+    user_id: int, role: str = Form("viewer"), db: Session = Depends(get_db)
+):
+    user = _user_or_error(db, user_id)
+    if user is None:
+        return _redirect("/web/users", err="Usuario no encontrado.")
+    try:
+        user_service.set_role(db, user, role)
+    except ValueError as exc:
+        db.rollback()
+        return _redirect("/web/users", err=str(exc))
+    return _redirect("/web/users", ok=f"Rol de {user.username} actualizado.")
+
+
+@protected_router.post("/users/{user_id}/password")
+def users_set_password(
+    user_id: int,
+    request: Request,
+    password: str = Form(""),
+    db: Session = Depends(get_db),
+):
+    user = _user_or_error(db, user_id)
+    if user is None:
+        return _redirect("/web/users", err="Usuario no encontrado.")
+    try:
+        user_service.set_password(db, user, password)
+    except ValueError as exc:
+        db.rollback()
+        return _redirect("/web/users", err=str(exc))
+    response = _redirect("/web/users", ok=f"Contraseña de {user.username} actualizada.")
+    session = getattr(request.state, "web_session", None)
+    if session and not session.is_token and session.uid == user.id:
+        _set_session_cookie(response, make_session_cookie(user))
+    return response
+
+
+@protected_router.post("/users/{user_id}/active")
+def users_set_active(
+    user_id: int, active: str = Form("false"), db: Session = Depends(get_db)
+):
+    user = _user_or_error(db, user_id)
+    if user is None:
+        return _redirect("/web/users", err="Usuario no encontrado.")
+    desired = active.strip().lower() in ("true", "1", "yes", "on")
+    try:
+        user_service.set_active(db, user, desired)
+    except ValueError as exc:
+        db.rollback()
+        return _redirect("/web/users", err=str(exc))
+    state = "activado" if desired else "desactivado"
+    return _redirect("/web/users", ok=f"Usuario {user.username} {state}.")
+
+
+@protected_router.post("/users/{user_id}/delete")
+def users_delete(user_id: int, db: Session = Depends(get_db)):
+    user = _user_or_error(db, user_id)
+    if user is None:
+        return _redirect("/web/users", err="Usuario no encontrado.")
+    name = user.username
+    try:
+        user_service.delete_user(db, user)
+    except ValueError as exc:
+        db.rollback()
+        return _redirect("/web/users", err=str(exc))
+    return _redirect("/web/users", ok=f"Usuario {name} borrado.")

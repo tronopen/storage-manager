@@ -28,9 +28,17 @@ class FakeDB:
 
 
 @pytest.fixture
-def client():
+def client(monkeypatch):
+    from app.services import user_service
+    from app.web import auth as web_auth
+
+    monkeypatch.setenv("API_TOKEN", "web-test-token")
+    monkeypatch.setattr(user_service, "count_active_users", lambda db: 1)
     app.dependency_overrides[get_db] = lambda: FakeDB()
     with TestClient(app) as test_client:
+        test_client.cookies.set(
+            SESSION_COOKIE, web_auth.make_token_session_cookie()
+        )
         yield test_client
     app.dependency_overrides.clear()
 
@@ -98,13 +106,15 @@ def fake_detail(**overrides):
 
 def test_web_requires_login_when_api_token_set(client, monkeypatch):
     monkeypatch.setenv("API_TOKEN", "secret123")
+    client.cookies.clear()
     response = client.get("/web", follow_redirects=False)
     assert response.status_code == 302
     assert response.headers["location"].startswith("/web/login")
 
 
 def test_web_login_and_logout_cookie(client, monkeypatch):
-    monkeypatch.setenv("API_TOKEN", "secret123")
+    monkeypatch.setenv("API_TOKEN", "web-test-token")
+    client.cookies.clear()
 
     bad = client.post("/web/login", data={"token": "wrong", "next": "/web"})
     assert bad.status_code == 401
@@ -112,7 +122,7 @@ def test_web_login_and_logout_cookie(client, monkeypatch):
 
     good = client.post(
         "/web/login",
-        data={"token": "secret123", "next": "/web"},
+        data={"token": "web-test-token", "next": "/web"},
         follow_redirects=False,
     )
     assert good.status_code == 303
@@ -135,9 +145,14 @@ def test_web_login_and_logout_cookie(client, monkeypatch):
 
 
 def test_web_open_without_api_token(client, monkeypatch):
+    from app.services import user_service
+
     monkeypatch.delenv("API_TOKEN", raising=False)
-    response = client.get("/web")
-    assert response.status_code == 200
+    client.cookies.clear()
+    monkeypatch.setattr(user_service, "count_active_users", lambda db: 0)
+    response = client.get("/web", follow_redirects=False)
+    assert response.status_code == 302
+    assert response.headers["location"] == "/web/setup"
 
 
 # --- buscar -----------------------------------------------------------------

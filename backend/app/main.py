@@ -14,7 +14,12 @@ from app.routers import categories as categories_router
 from app.routers import items as items_router
 from app.routers import movements as movements_router
 from app.web import router as web_router
-from app.web.auth import WebAuthRequired
+from app.web.auth import (
+    SetupRequired,
+    WebAuthRequired,
+    WebForbidden,
+    auth_enabled,
+)
 
 # Rutas que no exigen API key: healthcheck del contenedor y documentación.
 PUBLIC_PATHS = {
@@ -73,6 +78,30 @@ app.mount("/web/static", StaticFiles(directory=str(_web_static)), name="web-stat
 async def _web_auth_redirect(request: Request, exc: WebAuthRequired):
     target = "/web/login?next=" + quote(exc.next_path, safe="/?=&")
     return RedirectResponse(target, status_code=302)
+
+
+@app.exception_handler(SetupRequired)
+async def _web_setup_redirect(request: Request, exc: SetupRequired):
+    return RedirectResponse("/web/setup", status_code=302)
+
+
+@app.exception_handler(WebForbidden)
+async def _web_forbidden(request: Request, exc: WebForbidden):
+    session = getattr(request.state, "web_session", None)
+    return web_router.templates.TemplateResponse(
+        request=request,
+        name="403.html",
+        context={
+            "message": exc.message,
+            "auth_enabled": auth_enabled(),
+            "current_session": session,
+            "current_user_name": session.label if session else "",
+            "is_admin": bool(session and session.is_admin),
+            "ok_msg": None,
+            "err_msg": None,
+        },
+        status_code=403,
+    )
 
 
 @app.get("/")

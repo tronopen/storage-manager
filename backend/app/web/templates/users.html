@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% block title %}Usuarios · Storage Manager{% endblock %}
+{% block content %}
+<h1>Usuarios</h1>
+
+<div class="card">
+  <h2>Nuevo usuario</h2>
+  <form class="inline" method="post" action="/web/users">
+    <div>
+      <label for="new-username">Usuario</label>
+      <input id="new-username" name="username" type="text" required placeholder="usuario">
+    </div>
+    <div>
+      <label for="new-password">Contraseña (mín. 10)</label>
+      <input id="new-password" name="password" type="password" required minlength="10" autocomplete="new-password">
+    </div>
+    <div>
+      <label for="new-role">Rol</label>
+      <select id="new-role" name="role">
+        <option value="viewer">lectura</option>
+        <option value="admin">administrador</option>
+      </select>
+    </div>
+    <button type="submit">Crear usuario</button>
+  </form>
+  <p class="muted">Los usuarios de lectura solo pueden consultar; los administradores gestionan todo, incluidos los usuarios.</p>
+</div>
+
+<div class="table-wrap">
+  <table>
+    <thead>
+      <tr>
+        <th>Usuario</th>
+        <th>Rol</th>
+        <th>Estado</th>
+        <th>Home Assistant</th>
+        <th>Último acceso</th>
+        <th>Acciones</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for user in users %}
+      <tr>
+        <td>
+          <strong>{{ user.username }}</strong>
+          {% if user.display_name %}<div class="muted">{{ user.display_name }}</div>{% endif %}
+        </td>
+        <td>
+          <form class="inline" method="post" action="/web/users/{{ user.id }}/role">
+            <select name="role">
+              <option value="viewer" {{ 'selected' if user.role == 'viewer' else '' }}>lectura</option>
+              <option value="admin" {{ 'selected' if user.role == 'admin' else '' }}>administrador</option>
+            </select>
+            <button class="small secondary" type="submit">Cambiar</button>
+          </form>
+        </td>
+        <td>
+          <span class="badge {{ '' if user.active else 'inactive' }}">{{ 'activo' if user.active else 'inactivo' }}</span>
+        </td>
+        <td>
+          {% if user.ha_user_id %}
+            <span class="badge type">Vinculado</span>
+            <div class="muted">{{ user.display_name or user.ha_user_id }}</div>
+          {% else %}
+            <span class="muted">—</span>
+          {% endif %}
+        </td>
+        <td>
+          {% if user.last_login_at %}
+            {{ user.last_login_at.strftime('%Y-%m-%d %H:%M') }}
+          {% else %}
+            <span class="muted">Nunca</span>
+          {% endif %}
+        </td>
+        <td>
+          <form class="inline" method="post" action="/web/users/{{ user.id }}/password">
+            <input name="password" type="password" required minlength="10" placeholder="Nueva contraseña" autocomplete="new-password">
+            <button class="small secondary" type="submit">Resetear</button>
+          </form>
+          <form class="inline" method="post" action="/web/users/{{ user.id }}/active">
+            <input type="hidden" name="active" value="{{ 'false' if user.active else 'true' }}">
+            <button class="small secondary" type="submit">{{ 'Desactivar' if user.active else 'Activar' }}</button>
+          </form>
+          <form class="inline" method="post" action="/web/users/{{ user.id }}/delete" onsubmit="return confirm('¿Borrar este usuario?');">
+            <button class="small danger" type="submit">Borrar</button>
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}
