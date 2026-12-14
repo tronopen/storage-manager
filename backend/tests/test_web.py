@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 from app.database import get_db
 from app.main import app
 from app.services import (
+    box_contents_service,
     box_service,
     category_service,
     item_service,
@@ -275,3 +276,166 @@ def test_create_item_shows_similar_warning_with_button(client, monkeypatch):
     assert "Pendrive USB" in response.text
     assert "Usar el existente" in response.text
     assert 'name="into_item_id" value="3"' in response.text
+
+
+# --- contenido de caja con +/− y edición manual -----------------------------
+
+
+def _box_context(monkeypatch, quantity=2):
+    box = make_box(id=1, code="CAJ-001")
+    item = make_item(id=3, name="Pendrive USB", normalized="pendrive usb")
+    monkeypatch.setattr(box_service, "get_box", lambda db, box_id: box)
+    monkeypatch.setattr(
+        box_contents_service,
+        "get_box_contents",
+        lambda db, b: {
+            "box": box,
+            "items": [
+                {
+                    "item_id": 3,
+                    "name": "Pendrive USB",
+                    "unit": "ud",
+                    "quantity": quantity,
+                }
+            ],
+            "total_units": quantity,
+        },
+    )
+    monkeypatch.setattr(
+        item_service, "get_items", lambda db, q=None, **kwargs: ([item], 1)
+    )
+    monkeypatch.setattr(box_service, "get_boxes", lambda db: [box])
+    monkeypatch.setattr(category_service, "get_categories", lambda db: [])
+    return box
+
+
+def test_box_detail_shows_plus_minus_and_editable_input(client, monkeypatch):
+    _box_context(monkeypatch, quantity=2)
+
+    response = client.get("/web/boxes/1")
+
+    assert response.status_code == 200
+    html = response.text
+    assert "qty-btn minus" in html
+    assert "qty-btn plus" in html
+    assert "qty-input" in html
+    assert f"/web/boxes/1/items/3/delta" in html
+    assert f"/web/boxes/1/items/3/set" in html
+    assert 'hx-vals=\'{"delta": -1}\'' in html
+    assert 'hx-vals=\'{"delta": 1}\'' in html
+    assert 'value="2"' in html
+    # El formulario antiguo de "Quitar" ya no está
+    assert "/web/boxes/1/remove" not in html
+
+
+def test_delta_plus_adds_one_unit(client, monkeypatch):
+    _box_context(monkeypatch, quantity=2)
+    captured = {}
+
+    def fake_create_movement(db, data):
+        captured["movement"] = data
+        return SimpleNamespace(id=1)
+
+    monkeypatch.setattr(movement_service, "create_movement", fake_create_movement)
+
+    response = client.post(
+        "/web/boxes/1/items/3/delta",
+        data={"delta": "1"},
+        headers={"HX-Request": "true"},
+    )
+
+    assert response.status_code == 200
+    mv = captured["movement"]
+    assert mv.movement_type == "ADD"
+    assert mv.quantity == 1
+    assert mv.destination_box_id == 1
+    assert mv.source_box_id is None
+    assert mv.source == "WEB"
+    # Devuelve el fragmento, no la página completa
+    assert 'id="box-contents"' in response.text
+    assert "<html" not in response.text
+
+
+def test_delta_minus_removes_one_unit(client, monkeypatch):
+    _box_context(monkeypatch, quantity=2)
+    captured = {}
+
+    def fake_create_movement(db, data):
+        captured["movement"] = data
+        return SimpleNamespace(id=1)
+
+    monkeypatch.setattr(movement_service, "create_movement", fake_create_movement)
+
+    response = client.post(
+        "/web/boxes/1/items/3/delta",
+        data={"delta": "-1"},
+        headers={"HX-Request": "true"},
+    )
+
+    assert response.status_code == 200
+    mv = captured["movement"]
+    assert mv.movement_type == "REMOVE"
+    assert mv.quantity == 1
+    assert mv.source_box_id == 1
+    assert mv.destination_box_id is None
+
+
+def test_set_quantity_uses_adjust(client, monkeypatch):
+    _box_context(monkeypatch, quantity=2)
+    captured = {}
+
+    def fake_create_movement(db, data):
+        captured["movement"] = data
+        return SimpleNamespace(id=1)
+
+    monkeypatch.setattr(movement_service, "create_movement", fake_create_movement)
+
+    response = client.post(
+        "/web/boxes/1/items/3/set",
+        data={"quantity": "7"},
+        headers={"HX-Request": "true"},
+    )
+
+    assert response.status_code == 200
+    mv = captured["movement"]
+    assert mv.movement_type == "ADJUST"
+    assert mv.quantity == 7
+    assert mv.destination_box_id == 1
+    assert mv.source == "WEB"
+
+
+def test_delta_error_returns_fragment_with_message(client, monkeypatch):
+    _box_context(monkeypatch, quantity=1)
+
+    def boom(db, data):
+        raise ValueError("Insufficient stock in source box.")
+
+    monkeypatch.setattr(movement_service, "create_movement", boom)
+
+    response = client.post(
+        "/web/boxes/1/items/3/delta",
+        data={"delta": "-1"},
+        headers={"HX-Request": "true"},
+    )
+
+    assert response.status_code == 400
+    assert 'id="box-contents"' in response.text
+    assert "Insufficient stock" in response.text
+
+
+def test_delta_without_htmx_redirects(client, monkeypatch):
+    _box_context(monkeypatch, quantity=2)
+    monkeypatch.setattr(
+        movement_service,
+        "create_movement",
+        lambda db, data: SimpleNamespace(id=1),
+    )
+
+    response = client.post(
+        "/web/boxes/1/items/3/delta",
+        data={"delta": "1"},
+        follow_redirects=False,
+    )
+
+    assert response.status_code == 303
+    assert response.headers["location"] == "/web/boxes/1"

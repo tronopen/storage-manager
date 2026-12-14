@@ -126,6 +126,22 @@
     button.danger, .btn.danger { background: var(--danger); }
     button.danger:hover, .btn.danger:hover { background: #b91c1c; }
     button.small, .btn.small { padding: .3rem .55rem; font-size: .82rem; }
+    .qty-ctl { display: inline-flex; align-items: center; gap: .35rem; }
+    .qty-ctl .qty-btn {
+      width: 2.1rem; height: 2.1rem; padding: 0; border-radius: 999px;
+      font-size: 1.15rem; line-height: 1; display: inline-flex;
+      align-items: center; justify-content: center;
+    }
+    .qty-ctl .qty-btn.minus { background: #e2e8f0; color: #1e293b; }
+    .qty-ctl .qty-btn.minus:hover { background: #cbd5e1; }
+    .qty-ctl .qty-input {
+      width: 4.2rem; text-align: center; padding: .35rem .3rem; font-size: 1rem;
+      appearance: textfield; -moz-appearance: textfield;
+    }
+    .qty-ctl .qty-input::-webkit-outer-spin-button,
+    .qty-ctl .qty-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+    .qty-ctl .unit { color: var(--muted); font-size: .85rem; }
+    #box-contents .flash { margin: .5rem 0 .75rem; }
     .table-wrap { overflow-x: auto; }
     table { width: 100%; border-collapse: collapse; background: var(--surface); }
     th, td { text-align: left; padding: .55rem .6rem; border-bottom: 1px solid var(--border); vertical-align: top; }
