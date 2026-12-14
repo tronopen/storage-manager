@@ -1,0 +1,144 @@
+{% extends "base.html" %}
+{% block title %}{{ box.code }} · Storage Manager{% endblock %}
+{% block content %}
+<div class="actions" style="justify-content: space-between; margin-bottom:.5rem">
+  <h1 style="margin:0">{{ box.code }} {% if not box.active %}<span class="badge inactive">Inactiva</span>{% endif %}</h1>
+  <div class="actions">
+    <a class="btn secondary" href="/web/movements?box_id={{ box.id }}">Movimientos</a>
+    <a class="btn secondary" href="/web/boxes">Volver</a>
+  </div>
+</div>
+<p class="muted" style="margin-top:0">
+  {{ box.description or 'Sin descripción' }} · {{ box.location or 'Sin ubicación' }}
+  {% if box.nfc_tag %} · NFC: {{ box.nfc_tag }}{% endif %}
+  · {{ contents.total_units }} unidades en total
+</p>
+
+<div class="card">
+  <h2 style="margin-top:0">Contenido</h2>
+  {% if contents['items'] %}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>Artículo</th><th>Cantidad</th><th>Quitar</th><th>Mover a</th></tr>
+      </thead>
+      <tbody>
+        {% for it in contents['items'] %}
+        <tr>
+          <td><a href="/web/items/{{ it.item_id }}"><strong>{{ it.name }}</strong></a></td>
+          <td>{{ it.quantity }} {{ it.unit }}</td>
+          <td>
+            <form class="inline" method="post" action="/web/boxes/{{ box.id }}/remove">
+              <input type="hidden" name="item_id" value="{{ it.item_id }}">
+              <input type="number" name="quantity" min="1" max="{{ it.quantity }}" value="1" style="width:4.5rem">
+              <button class="small danger" type="submit">Quitar</button>
+            </form>
+          </td>
+          <td>
+            {% if other_boxes %}
+            <form class="inline" method="post" action="/web/boxes/{{ box.id }}/transfer">
+              <input type="hidden" name="item_id" value="{{ it.item_id }}">
+              <select name="destination_box_id" required>
+                {% for b in other_boxes %}
+                  <option value="{{ b.id }}">{{ b.code }}{% if b.description %} — {{ b.description }}{% endif %}</option>
+                {% endfor %}
+              </select>
+              <input type="number" name="quantity" min="1" max="{{ it.quantity }}" value="1" style="width:4.5rem">
+              <button class="small secondary" type="submit">Mover</button>
+            </form>
+            {% else %}<span class="muted">—</span>{% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="muted">Caja vacía.</p>
+  {% endif %}
+</div>
+
+<div class="grid two">
+  <div class="card">
+    <h2 style="margin-top:0">Añadir artículo existente</h2>
+    <form class="stack" method="post" action="/web/boxes/{{ box.id }}/add">
+      <div class="field">
+        <label for="item_name">Artículo (nombre o alias)</label>
+        <input id="item_name" type="text" name="item_name" list="items-datalist" required autocomplete="off" placeholder="Escribe para buscar…">
+        <datalist id="items-datalist">
+          {% for it in items %}<option value="{{ it.name }}"></option>{% endfor %}
+        </datalist>
+      </div>
+      <div class="field">
+        <label for="add-qty">Cantidad</label>
+        <input id="add-qty" type="number" name="quantity" min="1" value="1" required>
+      </div>
+      <div class="actions"><button type="submit">Añadir a la caja</button></div>
+    </form>
+  </div>
+
+  <div class="card">
+    <h2 style="margin-top:0">Crear artículo y añadir</h2>
+    {% if categories %}
+    <form class="stack" method="post" action="/web/boxes/{{ box.id }}/create-item">
+      <div class="field">
+        <label for="new-name">Nombre</label>
+        <input id="new-name" type="text" name="name" required maxlength="200">
+      </div>
+      <div class="field">
+        <label for="new-category">Categoría</label>
+        <select id="new-category" name="category_id" required>
+          {% for c in categories %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="grid two" style="gap:.5rem">
+        <div class="field">
+          <label for="new-unit">Unidad</label>
+          <input id="new-unit" type="text" name="unit" value="ud" maxlength="20">
+        </div>
+        <div class="field">
+          <label for="new-qty">Cantidad</label>
+          <input id="new-qty" type="number" name="quantity" min="1" value="1" required>
+        </div>
+      </div>
+      <div class="actions"><button type="submit">Crear y añadir</button></div>
+    </form>
+    {% else %}
+    <p class="muted">No hay categorías todavía. <a href="/web/items">Crea una en Artículos</a>.</p>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card">
+  <h2 style="margin-top:0">Editar caja</h2>
+  <form class="stack" method="post" action="/web/boxes/{{ box.id }}/edit">
+    <div class="grid two">
+      <div class="field">
+        <label for="edit-description">Descripción</label>
+        <input id="edit-description" type="text" name="description" value="{{ box.description or '' }}" maxlength="1000">
+      </div>
+      <div class="field">
+        <label for="edit-location">Ubicación</label>
+        <input id="edit-location" type="text" name="location" value="{{ box.location or '' }}" maxlength="200">
+      </div>
+      <div class="field">
+        <label for="edit-nfc">NFC tag</label>
+        <input id="edit-nfc" type="text" name="nfc_tag" value="{{ box.nfc_tag or '' }}" maxlength="255">
+      </div>
+      <div class="field">
+        <label for="edit-capacity">Nota de capacidad</label>
+        <input id="edit-capacity" type="text" name="capacity_note" value="{{ box.capacity_note or '' }}" maxlength="100">
+      </div>
+    </div>
+    <div class="actions">
+      <button type="submit">Guardar cambios</button>
+    </div>
+  </form>
+  {% if box.active %}
+  <form method="post" action="/web/boxes/{{ box.id }}/delete" style="margin-top:1rem"
+        onsubmit="return confirm('¿Dar de baja la caja {{ box.code }}?');">
+    <button class="danger" type="submit">Dar de baja (borrado lógico)</button>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

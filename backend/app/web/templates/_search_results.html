@@ -1,0 +1,33 @@
+{% if q %}
+  <p class="muted">{{ results|length }} resultado(s) para «{{ q }}»</p>
+{% else %}
+  <p class="muted">Escribe para buscar por nombre o alias.</p>
+{% endif %}
+{% for r in results %}
+  <div class="card">
+    <div class="actions" style="justify-content: space-between">
+      <div>
+        <strong><a href="/web/items/{{ r.item.id }}">{{ r.item.name }}</a></strong>
+        <span class="muted">· {{ r.item.unit }}</span>
+      </div>
+      <span class="badge">Total: {{ r.total_quantity }} {{ r.item.unit }}</span>
+    </div>
+    {% if r.boxes %}
+      <ul class="box-list">
+        {% for b in r.boxes %}
+        <li>
+          <span>
+            <a href="/web/boxes/{{ b.box_id }}"><strong>{{ b.code }}</strong></a>
+            {% if b.description %}<span class="muted">— {{ b.description }}</span>{% endif %}
+          </span>
+          <strong>{{ b.quantity }} {{ r.item.unit }}</strong>
+        </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="muted" style="margin:.5rem 0 0">Sin stock en ninguna caja.</p>
+    {% endif %}
+  </div>
+{% else %}
+  {% if q %}<div class="card muted">Sin resultados para «{{ q }}».</div>{% endif %}
+{% endfor %}

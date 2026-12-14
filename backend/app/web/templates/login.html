@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Entrar · Storage Manager{% endblock %}
+{% block content %}
+<div class="login-wrap">
+  <div class="card">
+    <h1>Storage Manager</h1>
+    <p class="muted">Introduce el token de acceso (API_TOKEN) para administrar el inventario.</p>
+    {% if error %}<div class="flash err">{{ error }}</div>{% endif %}
+    <form class="stack" method="post" action="/web/login">
+      <input type="hidden" name="next" value="{{ next_path }}">
+      <div class="field">
+        <label for="token">Token</label>
+        <input id="token" name="token" type="password" required autofocus autocomplete="current-password">
+      </div>
+      <div class="actions">
+        <button type="submit">Entrar</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

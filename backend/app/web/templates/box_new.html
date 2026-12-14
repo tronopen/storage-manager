@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Nueva caja · Storage Manager{% endblock %}
+{% block content %}
+<h1>Nueva caja</h1>
+<div class="card" style="max-width:560px">
+  <form class="stack" method="post" action="/web/boxes/new">
+    <div class="field">
+      <label for="description">Descripción</label>
+      <input id="description" type="text" name="description" maxlength="1000" placeholder="Material de red">
+    </div>
+    <div class="field">
+      <label for="location">Ubicación</label>
+      <input id="location" type="text" name="location" maxlength="200" placeholder="Trastero">
+    </div>
+    <div class="field">
+      <label for="nfc_tag">NFC tag (opcional)</label>
+      <input id="nfc_tag" type="text" name="nfc_tag" maxlength="255">
+    </div>
+    <div class="field">
+      <label for="capacity_note">Nota de capacidad (opcional)</label>
+      <input id="capacity_note" type="text" name="capacity_note" maxlength="100">
+    </div>
+    <div class="actions">
+      <button type="submit">Crear caja</button>
+      <a class="btn secondary" href="/web/boxes">Cancelar</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

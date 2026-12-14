@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Buscar · Storage Manager{% endblock %}
+{% block content %}
+<h1>¿Dónde está cada cosa?</h1>
+<form class="search-row" method="get" action="/web">
+  <input type="search" name="q" value="{{ q }}" placeholder="Buscar artículo o alias…"
+         hx-get="/web/search" hx-target="#search-results" hx-trigger="input changed delay:300ms"
+         hx-include="this" autofocus>
+  <button type="submit">Buscar</button>
+</form>
+<div id="search-results" style="margin-top:1rem">
+  {% include "_search_results.html" %}
+</div>
+{% endblock %}
