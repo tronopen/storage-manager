@@ -1,11 +1,11 @@
 {% extends "base.html" %}
-{% block title %}Acceso denegado · Storage Manager{% endblock %}
+{% block title %}{{ t('errors.access_denied_title') }}{% endblock %}
 {% block content %}
 <div class="login-wrap">
   <div class="card">
-    <h1>Acceso denegado</h1>
+    <h1>{{ t('errors.access_denied_heading') }}</h1>
     <div class="flash err">{{ message }}</div>
-    <p><a href="/web">Volver al inicio</a></p>
+    <p><a href="/web">{{ t('errors.back_home') }}</a></p>
   </div>
 </div>
 {% endblock %}

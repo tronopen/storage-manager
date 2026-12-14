@@ -62,8 +62,11 @@ class SetupRequired(Exception):
 class WebForbidden(Exception):
     """Raised when an authenticated session lacks permission for a request."""
 
-    def __init__(self, message: str = "No tienes permiso para realizar esta acción."):
+    def __init__(self, message: str | None = None, code: str = "errors.forbidden"):
+        # ``message`` is kept for callers that want a literal text; otherwise
+        # the exception handler translates ``code`` into the request locale.
         self.message = message
+        self.code = code
 
 
 def auth_enabled() -> bool:
@@ -173,9 +176,9 @@ def require_web_auth(
     if not session.is_admin:
         path = request.url.path
         if request.method not in ("GET", "HEAD"):
-            raise WebForbidden("Tu usuario solo tiene permisos de lectura.")
+            raise WebForbidden(code="errors.read_only")
         if path == "/web/users" or path.startswith("/web/users/"):
-            raise WebForbidden("Solo los administradores pueden gestionar usuarios.")
+            raise WebForbidden(code="errors.admin_only")
     return session
 
 

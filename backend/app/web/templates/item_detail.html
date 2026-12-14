@@ -2,31 +2,31 @@
 {% block title %}{{ item.name }} · Storage Manager{% endblock %}
 {% block content %}
 <div class="actions row-split mb-05">
-  <h1 class="m-0">{{ item.name }} {% if not item.active %}<span class="badge inactive">Inactivo</span>{% endif %}</h1>
-  <a class="btn secondary" href="/web/items">Volver</a>
+  <h1 class="m-0">{{ item.name }} {% if not item.active %}<span class="badge inactive">{{ t('item_detail.inactive') }}</span>{% endif %}</h1>
+  <a class="btn secondary" href="/web/items">{{ t('item_detail.back') }}</a>
 </div>
 <p class="muted mt-0">
-  Categoría: {{ category_name or item.category_id }} · Unidad: {{ item.unit }} ·
-  Total: {{ item.total_quantity }} {{ item.unit }}
+  {{ t('item_detail.category', name=category_name or item.category_id) }} · {{ t('item_detail.unit', unit=item.unit) }} ·
+  {{ t('item_detail.total', quantity=item.total_quantity, unit=item.unit) }}
   {% if item.description %} · {{ item.description }}{% endif %}
 </p>
 
 {% if similar_items %}
 <div class="flash warn">
-  <strong>Hay artículos parecidos.</strong> Puedes usar uno existente en lugar de este:
+  <strong>{{ t('item_detail.similar_heading') }}</strong> {{ t('item_detail.similar_intro') }}
   <ul class="plain mt-05">
     {% for s in similar_items %}
     <li>
       <span>
         <a href="/web/items/{{ s.id }}"><strong>{{ s.name }}</strong></a>
-        <span class="muted">(similitud {{ "%.0f"|format(s.similarity * 100) }}%)</span>
+        <span class="muted">{{ t('item_detail.similarity', percent="%.0f"|format(s.similarity * 100)) }}</span>
       </span>
       <span class="actions">
         <form class="inline" method="post" action="/web/items/{{ item.id }}/merge">
           <input type="hidden" name="into_item_id" value="{{ s.id }}">
-          <button class="small" type="submit">Usar el existente</button>
+          <button class="small" type="submit">{{ t('item_detail.use_existing') }}</button>
         </form>
-        <a class="btn secondary small" href="/web/items/{{ s.id }}">Ver</a>
+        <a class="btn secondary small" href="/web/items/{{ s.id }}">{{ t('item_detail.view') }}</a>
       </span>
     </li>
     {% endfor %}
@@ -36,7 +36,7 @@
 
 <div class="detail-grid">
   <div class="card">
-    <h2 class="mt-0">Cajas</h2>
+    <h2 class="mt-0">{{ t('item_detail.boxes_heading') }}</h2>
     {% if item.boxes %}
     <ul class="box-list">
       {% for b in item.boxes %}
@@ -50,48 +50,48 @@
       {% endfor %}
     </ul>
     {% else %}
-    <p class="muted">Sin stock en ninguna caja.</p>
+    <p class="muted">{{ t('item_detail.no_stock') }}</p>
     {% endif %}
-    <p class="mt-075"><a href="/web/movements?item_id={{ item.id }}">Ver movimientos</a></p>
+    <p class="mt-075"><a href="/web/movements?item_id={{ item.id }}">{{ t('item_detail.view_movements') }}</a></p>
   </div>
 
   <div class="card">
-    <h2 class="mt-0">Alias</h2>
+    <h2 class="mt-0">{{ t('item_detail.aliases_heading') }}</h2>
     {% if item.aliases %}
     <ul class="plain mb-075">
       {% for a in item.aliases %}<li><span class="badge">{{ a }}</span></li>{% endfor %}
     </ul>
     {% else %}
-    <p class="muted">Sin alias.</p>
+    <p class="muted">{{ t('item_detail.no_aliases') }}</p>
     {% endif %}
     <form class="inline" method="post" action="/web/items/{{ item.id }}/aliases">
-      <input type="text" name="alias" placeholder="Nuevo alias" required maxlength="200">
-      <button class="small" type="submit">Añadir alias</button>
+      <input type="text" name="alias" placeholder="{{ t('item_detail.alias_placeholder') }}" required maxlength="200">
+      <button class="small" type="submit">{{ t('item_detail.add_alias') }}</button>
     </form>
   </div>
 </div>
 
 <div class="card">
-  <h2 class="mt-0">Fusionar duplicado en otro artículo</h2>
-  <p class="muted">Este artículo quedará inactivo y su stock, movimientos y alias pasarán al destino.</p>
+  <h2 class="mt-0">{{ t('item_detail.merge_heading') }}</h2>
+  <p class="muted">{{ t('item_detail.merge_intro') }}</p>
   {% if other_items %}
   <form class="inline" method="post" action="/web/items/{{ item.id }}/merge"
-        onsubmit="return confirm('¿Fusionar {{ item.name }} en el artículo elegido?');">
+        onsubmit='return confirm({{ t('item_detail.merge_confirm', name=item.name)|tojson }});'>
     <select name="into_item_id" required>
-      <option value="">Elige destino…</option>
+      <option value="">{{ t('item_detail.merge_placeholder') }}</option>
       {% for it in other_items %}
         <option value="{{ it.id }}">{{ it.name }}</option>
       {% endfor %}
     </select>
-    <button class="secondary" type="submit">Fusionar</button>
+    <button class="secondary" type="submit">{{ t('item_detail.merge_submit') }}</button>
   </form>
   {% else %}
-  <p class="muted">No hay otro artículo destino.</p>
+  <p class="muted">{{ t('item_detail.no_other_items') }}</p>
   {% endif %}
   {% if item.active %}
   <form method="post" action="/web/items/{{ item.id }}/delete"
-        onsubmit="return confirm('¿Dar de baja {{ item.name }}?');" class="mt-1">
-    <button class="danger" type="submit">Dar de baja (borrado lógico)</button>
+        onsubmit='return confirm({{ t('item_detail.deactivate_confirm', name=item.name)|tojson }});' class="mt-1">
+    <button class="danger" type="submit">{{ t('item_detail.deactivate') }}</button>
   </form>
   {% endif %}
 </div>

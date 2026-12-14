@@ -1,30 +1,30 @@
 {% extends "base.html" %}
-{% block title %}Movimientos · Storage Manager{% endblock %}
+{% block title %}{{ t('movements.title') }}{% endblock %}
 {% block content %}
-<h1>Movimientos</h1>
+<h1>{{ t('movements.heading') }}</h1>
 <div class="card">
   <form class="inline" method="get" action="/web/movements">
     <div>
-      <label for="f-box">Caja</label>
+      <label for="f-box">{{ t('movements.box_label') }}</label>
       <select id="f-box" name="box_id">
-        <option value="">Todas</option>
+        <option value="">{{ t('movements.all_boxes') }}</option>
         {% for b in boxes %}
           <option value="{{ b.id }}" {% if box_filter == b.id|string %}selected{% endif %}>{{ b.code }}{% if b.description %} — {{ b.description }}{% endif %}</option>
         {% endfor %}
       </select>
     </div>
     <div>
-      <label for="f-item">Artículo</label>
+      <label for="f-item">{{ t('movements.item_label') }}</label>
       <select id="f-item" name="item_id">
-        <option value="">Todos</option>
+        <option value="">{{ t('movements.all_items') }}</option>
         {% for it in items %}
           <option value="{{ it.id }}" {% if item_filter == it.id|string %}selected{% endif %}>{{ it.name }}</option>
         {% endfor %}
       </select>
     </div>
     <div class="self-end">
-      <button type="submit">Filtrar</button>
-      <a class="btn secondary" href="/web/movements">Limpiar</a>
+      <button type="submit">{{ t('movements.filter') }}</button>
+      <a class="btn secondary" href="/web/movements">{{ t('movements.clear') }}</a>
     </div>
   </form>
 </div>
@@ -32,13 +32,13 @@
 <div class="card table-wrap p-0">
   <table>
     <thead>
-      <tr><th>Fecha</th><th>Tipo</th><th>Artículo</th><th>Cant.</th><th>Origen</th><th>Destino</th><th>Notas</th></tr>
+      <tr><th>{{ t('movements.col_date') }}</th><th>{{ t('movements.col_type') }}</th><th>{{ t('movements.col_item') }}</th><th>{{ t('movements.col_qty') }}</th><th>{{ t('movements.col_source') }}</th><th>{{ t('movements.col_dest') }}</th><th>{{ t('movements.col_notes') }}</th></tr>
     </thead>
     <tbody>
       {% for row in rows %}
       {% set m = row.movement %}
       <tr>
-        <td class="muted nowrap">{{ m.created_at.strftime('%Y-%m-%d %H:%M') }}</td>
+        <td class="muted nowrap">{{ m.created_at|fmt_dt }}</td>
         <td><span class="badge type">{{ m.movement_type }}</span></td>
         <td><a href="/web/items/{{ m.item_id }}">{{ row.item_name }}</a></td>
         <td>{{ m.quantity }}</td>
@@ -50,8 +50,8 @@
     </tbody>
   </table>
 </div>
-<p class="muted">Mostrando {{ rows|length }} de {{ total }} movimientos (últimos 50).</p>
+<p class="muted">{{ t('movements.showing', count=rows|length, total=total) }}</p>
 {% else %}
-<div class="card muted">Sin movimientos.</div>
+<div class="card muted">{{ t('movements.empty') }}</div>
 {% endif %}
 {% endblock %}

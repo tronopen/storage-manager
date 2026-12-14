@@ -1,21 +1,21 @@
 {% extends "base.html" %}
-{% block title %}Cajas · Storage Manager{% endblock %}
+{% block title %}{{ t('boxes.title') }}{% endblock %}
 {% block content %}
 <div class="actions row-split mb-075">
-  <h1 class="m-0">Cajas</h1>
-  <a class="btn" href="/web/boxes/new">Nueva caja</a>
+  <h1 class="m-0">{{ t('boxes.heading') }}</h1>
+  <a class="btn" href="/web/boxes/new">{{ t('boxes.new') }}</a>
 </div>
 {% if boxes %}
 <div class="card table-wrap p-0">
   <table>
     <thead>
       <tr>
-        <th>Código</th>
-        <th>Descripción</th>
-        <th>Ubicación</th>
-        <th>Artículos</th>
-        <th>Unidades</th>
-        <th>NFC tag</th>
+        <th>{{ t('boxes.col_code') }}</th>
+        <th>{{ t('boxes.col_description') }}</th>
+        <th>{{ t('boxes.col_location') }}</th>
+        <th>{{ t('boxes.col_items') }}</th>
+        <th>{{ t('boxes.col_units') }}</th>
+        <th>{{ t('boxes.col_nfc') }}</th>
       </tr>
     </thead>
     <tbody>
@@ -33,6 +33,6 @@
   </table>
 </div>
 {% else %}
-<div class="card muted">No hay cajas activas. <a href="/web/boxes/new">Crear la primera</a>.</div>
+<div class="card muted">{{ t('boxes.empty') }} <a href="/web/boxes/new">{{ t('boxes.empty_link') }}</a>.</div>
 {% endif %}
 {% endblock %}

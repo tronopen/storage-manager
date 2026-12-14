@@ -1,7 +1,7 @@
 {% if q %}
-  <p class="muted">{{ results|length }} resultado(s) para «{{ q }}»</p>
+  <p class="muted">{{ t('search.results_count', count=results|length, q=q) }}</p>
 {% else %}
-  <p class="muted">Escribe para buscar por nombre o alias.</p>
+  <p class="muted">{{ t('search.prompt') }}</p>
 {% endif %}
 {% for r in results %}
   <div class="card">
@@ -10,7 +10,7 @@
         <strong><a href="/web/items/{{ r.item.id }}">{{ r.item.name }}</a></strong>
         <span class="muted">· {{ r.item.unit }}</span>
       </div>
-      <span class="badge">Total: {{ r.total_quantity }} {{ r.item.unit }}</span>
+      <span class="badge">{{ t('search.total', quantity=r.total_quantity, unit=r.item.unit) }}</span>
     </div>
     {% if r.boxes %}
       <ul class="box-list">
@@ -25,9 +25,9 @@
         {% endfor %}
       </ul>
     {% else %}
-      <p class="muted mt-05">Sin stock en ninguna caja.</p>
+      <p class="muted mt-05">{{ t('search.no_stock') }}</p>
     {% endif %}
   </div>
 {% else %}
-  {% if q %}<div class="card muted">Sin resultados para «{{ q }}».</div>{% endif %}
+  {% if q %}<div class="card muted">{{ t('search.no_results', q=q) }}</div>{% endif %}
 {% endfor %}

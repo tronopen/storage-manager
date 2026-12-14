@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="{{ locale }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -8,25 +8,31 @@
   <link rel="stylesheet" href="/web/static/app.css">
 </head>
 <body>
+  {% set current_path = request.url.path ~ ('?' ~ request.url.query if request.url.query else '') %}
   <header class="topbar">
     <div class="brand"><a href="/web">Storage Manager</a></div>
     {% if request.url.path not in ['/web/login', '/web/setup'] %}
     <nav class="mainnav">
-      <a href="/web" class="{{ 'active' if active == 'home' else '' }}">Buscar</a>
-      <a href="/web/boxes" class="{{ 'active' if active == 'boxes' else '' }}">Cajas</a>
-      <a href="/web/items" class="{{ 'active' if active == 'items' else '' }}">Artículos</a>
-      <a href="/web/movements" class="{{ 'active' if active == 'movements' else '' }}">Movimientos</a>
+      <a href="/web" class="{{ 'active' if active == 'home' else '' }}">{{ t('nav.search') }}</a>
+      <a href="/web/boxes" class="{{ 'active' if active == 'boxes' else '' }}">{{ t('nav.boxes') }}</a>
+      <a href="/web/items" class="{{ 'active' if active == 'items' else '' }}">{{ t('nav.items') }}</a>
+      <a href="/web/movements" class="{{ 'active' if active == 'movements' else '' }}">{{ t('nav.movements') }}</a>
       {% if is_admin %}
-      <a href="/web/users" class="{{ 'active' if active == 'users' else '' }}">Usuarios</a>
+      <a href="/web/users" class="{{ 'active' if active == 'users' else '' }}">{{ t('nav.users') }}</a>
       {% endif %}
     </nav>
     {% if current_session or auth_enabled %}
     {% if current_user_name %}<span class="session-user">{{ current_user_name }}</span>{% endif %}
     <form class="logout-form" method="post" action="/web/logout">
-      <button type="submit">Salir</button>
+      <button type="submit">{{ t('nav.logout') }}</button>
     </form>
     {% endif %}
     {% endif %}
+    <nav class="lang-switch" aria-label="{{ t('lang.label') }}">
+      <a href="/web/lang/es?next={{ current_path|urlencode }}" class="{{ 'active' if locale == 'es' else '' }}" lang="es">{{ t('lang.es') }}</a>
+      <span aria-hidden="true">|</span>
+      <a href="/web/lang/en?next={{ current_path|urlencode }}" class="{{ 'active' if locale == 'en' else '' }}" lang="en">{{ t('lang.en') }}</a>
+    </nav>
   </header>
   <main>
     {% if ok_msg %}<div class="flash ok">{{ ok_msg }}</div>{% endif %}

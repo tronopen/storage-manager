@@ -1,16 +1,16 @@
 <div id="box-contents">
   <p class="muted mt-0">
-    {{ contents.total_units }} unidades en total
+    {{ t('box_contents.total', count=contents.total_units) }}
   </p>
   {% if err_msg %}<div class="flash error">{{ err_msg }}</div>{% endif %}
   {% if ok_msg %}<div class="flash ok">{{ ok_msg }}</div>{% endif %}
   <div class="card">
-    <h2 class="mt-0">Contenido</h2>
+    <h2 class="mt-0">{{ t('box_contents.heading') }}</h2>
     {% if contents['items'] %}
     <div class="table-wrap">
       <table>
         <thead>
-          <tr><th>Artículo</th><th>Cantidad</th><th>Mover a</th></tr>
+          <tr><th>{{ t('box_contents.col_item') }}</th><th>{{ t('box_contents.col_qty') }}</th><th>{{ t('box_contents.col_move') }}</th></tr>
         </thead>
         <tbody>
           {% for it in contents['items'] %}
@@ -18,23 +18,23 @@
             <td><a href="/web/items/{{ it.item_id }}"><strong>{{ it.name }}</strong></a></td>
             <td>
               <div class="qty-ctl">
-                <button type="button" class="qty-btn minus" aria-label="Quitar una unidad"
-                        title="Quitar una unidad"
+                <button type="button" class="qty-btn minus" aria-label="{{ t('box_contents.minus_aria') }}"
+                        title="{{ t('box_contents.minus_aria') }}"
                         hx-post="/web/boxes/{{ box.id }}/items/{{ it.item_id }}/delta"
                         hx-vals='{"delta": -1}'
                         hx-target="#box-contents" hx-swap="innerHTML"
                         {% if not box.active %}disabled{% endif %}>−</button>
                 <input type="number" class="qty-input" name="quantity"
                        min="0" max="9999" value="{{ it.quantity }}"
-                       inputmode="numeric" aria-label="Cantidad de {{ it.name }}"
-                       title="Escribe la cantidad y pulsa Enter o sal del campo"
+                       inputmode="numeric" aria-label="{{ t('box_contents.qty_aria', name=it.name) }}"
+                       title="{{ t('box_contents.qty_title') }}"
                        hx-post="/web/boxes/{{ box.id }}/items/{{ it.item_id }}/set"
                        hx-trigger="change"
                        hx-target="#box-contents" hx-swap="innerHTML"
                        onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}"
                        {% if not box.active %}disabled{% endif %}>
-                <button type="button" class="qty-btn plus" aria-label="Añadir una unidad"
-                        title="Añadir una unidad"
+                <button type="button" class="qty-btn plus" aria-label="{{ t('box_contents.plus_aria') }}"
+                        title="{{ t('box_contents.plus_aria') }}"
                         hx-post="/web/boxes/{{ box.id }}/items/{{ it.item_id }}/delta"
                         hx-vals='{"delta": 1}'
                         hx-target="#box-contents" hx-swap="innerHTML"
@@ -52,7 +52,7 @@
                   {% endfor %}
                 </select>
                 <input type="number" name="quantity" min="1" max="{{ it.quantity }}" value="1" class="w-qty">
-                <button class="small secondary" type="submit">Mover</button>
+                <button class="small secondary" type="submit">{{ t('box_contents.move') }}</button>
               </form>
               {% else %}<span class="muted">—</span>{% endif %}
             </td>
@@ -62,7 +62,7 @@
       </table>
     </div>
     {% else %}
-    <p class="muted">Caja vacía.</p>
+    <p class="muted">{{ t('box_contents.empty') }}</p>
     {% endif %}
   </div>
 </div>

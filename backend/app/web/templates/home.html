@@ -1,12 +1,12 @@
 {% extends "base.html" %}
-{% block title %}Buscar · Storage Manager{% endblock %}
+{% block title %}{{ t('home.title') }}{% endblock %}
 {% block content %}
-<h1>¿Dónde está cada cosa?</h1>
+<h1>{{ t('home.heading') }}</h1>
 <form class="search-row" method="get" action="/web">
-  <input type="search" name="q" value="{{ q }}" placeholder="Buscar artículo o alias…"
+  <input type="search" name="q" value="{{ q }}" placeholder="{{ t('home.placeholder') }}"
          hx-get="/web/search" hx-target="#search-results" hx-trigger="input changed delay:300ms"
          hx-include="this" autofocus>
-  <button type="submit">Buscar</button>
+  <button type="submit">{{ t('home.submit') }}</button>
 </form>
 <div id="search-results" class="mt-1">
   {% include "_search_results.html" %}

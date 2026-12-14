@@ -18,24 +18,19 @@ MIN_PASSWORD_LENGTH = 10
 def _normalize_username(username: str) -> str:
     norm = normalize_name((username or "").strip())
     if not USERNAME_RE.fullmatch(norm):
-        raise ValueError(
-            "El usuario debe tener entre 3 y 50 caracteres y usar solo "
-            "letras minúsculas, números, puntos, guiones o guiones bajos."
-        )
+        raise ValueError("invalid_username")
     return norm
 
 
 def _validate_password(password: str) -> str:
     if not password or len(password) < MIN_PASSWORD_LENGTH:
-        raise ValueError(
-            f"La contraseña debe tener al menos {MIN_PASSWORD_LENGTH} caracteres."
-        )
+        raise ValueError("weak_password")
     return password
 
 
 def _validate_role(role: str) -> str:
     if role not in ROLES:
-        raise ValueError("Rol no válido.")
+        raise ValueError("invalid_role")
     return role
 
 
@@ -87,7 +82,7 @@ def create_user(
     _validate_password(password)
     _validate_role(role)
     if db.query(WebUser).filter(WebUser.username_norm == norm).first():
-        raise ValueError("Ya existe un usuario con ese nombre.")
+        raise ValueError("username_taken")
     user = WebUser(
         username=norm,
         username_norm=norm,
@@ -138,7 +133,7 @@ def set_role(db: Session, user: WebUser, role: str) -> None:
         and role != "admin"
         and count_active_admins(db) <= 1
     ):
-        raise ValueError("No se puede quitar el rol al último administrador activo.")
+        raise ValueError("last_admin_role")
     user.role = role
     db.commit()
 
@@ -150,7 +145,7 @@ def set_active(db: Session, user: WebUser, active: bool) -> None:
         and user.active
         and count_active_admins(db) <= 1
     ):
-        raise ValueError("No se puede desactivar al último administrador activo.")
+        raise ValueError("last_admin_active")
     user.active = active
     db.commit()
 
@@ -161,7 +156,7 @@ def delete_user(db: Session, user: WebUser) -> None:
         and user.active
         and count_active_admins(db) <= 1
     ):
-        raise ValueError("No se puede borrar al último administrador activo.")
+        raise ValueError("last_admin_delete")
     db.delete(user)
     db.commit()
 

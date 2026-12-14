@@ -20,6 +20,8 @@ from app.web.auth import (
     WebForbidden,
     auth_enabled,
 )
+from app.web.i18n import get_locale, t as translate
+from app.web.templating import render as render_template
 
 # Rutas que no exigen API key: healthcheck del contenedor y documentación.
 PUBLIC_PATHS = {
@@ -67,6 +69,13 @@ app.include_router(categories_router.router)
 app.include_router(items_router.router)
 app.include_router(movements_router.router)
 
+
+@app.middleware("http")
+async def _locale_middleware(request: Request, call_next):
+    # Resolve the UI locale once per request for handlers and templates.
+    request.state.locale = get_locale(request)
+    return await call_next(request)
+
 # Web de administración (Jinja2 + HTMX) en /web.
 app.include_router(web_router.public_router, prefix="/web", tags=["Web"])
 app.include_router(web_router.protected_router, prefix="/web", tags=["Web"])
@@ -88,11 +97,13 @@ async def _web_setup_redirect(request: Request, exc: SetupRequired):
 @app.exception_handler(WebForbidden)
 async def _web_forbidden(request: Request, exc: WebForbidden):
     session = getattr(request.state, "web_session", None)
-    return web_router.templates.TemplateResponse(
-        request=request,
-        name="403.html",
-        context={
-            "message": exc.message,
+    locale = getattr(request.state, "locale", None) or get_locale(request)
+    message = exc.message if exc.message is not None else translate(locale, exc.code)
+    return render_template(
+        request,
+        "403.html",
+        {
+            "message": message,
             "auth_enabled": auth_enabled(),
             "current_session": session,
             "current_user_name": session.label if session else "",

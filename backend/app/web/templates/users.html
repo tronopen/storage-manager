@@ -1,41 +1,41 @@
 {% extends "base.html" %}
-{% block title %}Usuarios · Storage Manager{% endblock %}
+{% block title %}{{ t('users.title') }}{% endblock %}
 {% block content %}
-<h1>Usuarios</h1>
+<h1>{{ t('users.heading') }}</h1>
 
 <div class="card">
-  <h2>Nuevo usuario</h2>
+  <h2>{{ t('users.new_heading') }}</h2>
   <form class="inline" method="post" action="/web/users">
     <div>
-      <label for="new-username">Usuario</label>
-      <input id="new-username" name="username" type="text" required placeholder="usuario">
+      <label for="new-username">{{ t('users.username_label') }}</label>
+      <input id="new-username" name="username" type="text" required placeholder="{{ t('users.username_placeholder') }}">
     </div>
     <div>
-      <label for="new-password">Contraseña (mín. 10)</label>
+      <label for="new-password">{{ t('users.password_label') }}</label>
       <input id="new-password" name="password" type="password" required minlength="10" autocomplete="new-password">
     </div>
     <div>
-      <label for="new-role">Rol</label>
+      <label for="new-role">{{ t('users.role_label') }}</label>
       <select id="new-role" name="role">
-        <option value="viewer">lectura</option>
-        <option value="admin">administrador</option>
+        <option value="viewer">{{ t('users.role_viewer') }}</option>
+        <option value="admin">{{ t('users.role_admin') }}</option>
       </select>
     </div>
-    <button type="submit">Crear usuario</button>
+    <button type="submit">{{ t('users.create') }}</button>
   </form>
-  <p class="muted">Los usuarios de lectura solo pueden consultar; los administradores gestionan todo, incluidos los usuarios.</p>
+  <p class="muted">{{ t('users.roles_help') }}</p>
 </div>
 
 <div class="table-wrap">
   <table>
     <thead>
       <tr>
-        <th>Usuario</th>
-        <th>Rol</th>
-        <th>Estado</th>
-        <th>Home Assistant</th>
-        <th>Último acceso</th>
-        <th>Acciones</th>
+        <th>{{ t('users.col_user') }}</th>
+        <th>{{ t('users.col_role') }}</th>
+        <th>{{ t('users.col_status') }}</th>
+        <th>{{ t('users.col_ha') }}</th>
+        <th>{{ t('users.col_last_login') }}</th>
+        <th>{{ t('users.col_actions') }}</th>
       </tr>
     </thead>
     <tbody>
@@ -48,18 +48,18 @@
         <td>
           <form class="inline" method="post" action="/web/users/{{ user.id }}/role">
             <select name="role">
-              <option value="viewer" {{ 'selected' if user.role == 'viewer' else '' }}>lectura</option>
-              <option value="admin" {{ 'selected' if user.role == 'admin' else '' }}>administrador</option>
+              <option value="viewer" {{ 'selected' if user.role == 'viewer' else '' }}>{{ t('users.role_viewer') }}</option>
+              <option value="admin" {{ 'selected' if user.role == 'admin' else '' }}>{{ t('users.role_admin') }}</option>
             </select>
-            <button class="small secondary" type="submit">Cambiar</button>
+            <button class="small secondary" type="submit">{{ t('users.change') }}</button>
           </form>
         </td>
         <td>
-          <span class="badge {{ '' if user.active else 'inactive' }}">{{ 'activo' if user.active else 'inactivo' }}</span>
+          <span class="badge {{ '' if user.active else 'inactive' }}">{{ t('users.status_active') if user.active else t('users.status_inactive') }}</span>
         </td>
         <td>
           {% if user.ha_user_id %}
-            <span class="badge type">Vinculado</span>
+            <span class="badge type">{{ t('users.linked') }}</span>
             <div class="muted">{{ user.display_name or user.ha_user_id }}</div>
           {% else %}
             <span class="muted">—</span>
@@ -67,22 +67,22 @@
         </td>
         <td>
           {% if user.last_login_at %}
-            {{ user.last_login_at.strftime('%Y-%m-%d %H:%M') }}
+            {{ user.last_login_at|fmt_dt }}
           {% else %}
-            <span class="muted">Nunca</span>
+            <span class="muted">{{ t('users.never') }}</span>
           {% endif %}
         </td>
         <td>
           <form class="inline" method="post" action="/web/users/{{ user.id }}/password">
-            <input name="password" type="password" required minlength="10" placeholder="Nueva contraseña" autocomplete="new-password">
-            <button class="small secondary" type="submit">Resetear</button>
+            <input name="password" type="password" required minlength="10" placeholder="{{ t('users.new_password_placeholder') }}" autocomplete="new-password">
+            <button class="small secondary" type="submit">{{ t('users.reset') }}</button>
           </form>
           <form class="inline" method="post" action="/web/users/{{ user.id }}/active">
             <input type="hidden" name="active" value="{{ 'false' if user.active else 'true' }}">
-            <button class="small secondary" type="submit">{{ 'Desactivar' if user.active else 'Activar' }}</button>
+            <button class="small secondary" type="submit">{{ t('users.deactivate') if user.active else t('users.activate') }}</button>
           </form>
-          <form class="inline" method="post" action="/web/users/{{ user.id }}/delete" onsubmit="return confirm('¿Borrar este usuario?');">
-            <button class="small danger" type="submit">Borrar</button>
+          <form class="inline" method="post" action="/web/users/{{ user.id }}/delete" onsubmit='return confirm({{ t('users.delete_confirm')|tojson }});'>
+            <button class="small danger" type="submit">{{ t('users.delete') }}</button>
           </form>
         </td>
       </tr>
