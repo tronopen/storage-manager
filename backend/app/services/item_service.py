@@ -154,3 +154,111 @@ def add_alias(db: Session, item_id: int, alias_str: str) -> ItemAlias:
     db.commit()
     db.refresh(alias_obj)
     return alias_obj
+
+
+def find_similar(
+    db: Session,
+    name: str,
+    exclude_id: int | None = None,
+    threshold: float = 0.45,
+    limit: int = 5,
+) -> list[dict]:
+    """Artículos activos cuyo nombre normalizado se parece al indicado.
+
+    Usa la similitud trigram de pg_trgm (0..1). No devuelve coincidencias
+    exactas (esas las cubre el 409 de create_item).
+    """
+    norm = normalize_name(name)
+    if not norm:
+        return []
+    score = func.similarity(Item.normalized, norm).label("similarity")
+    query = (
+        db.query(Item, score)
+        .filter(Item.active.is_(True))
+        .filter(Item.normalized != norm)
+        .filter(score >= threshold)
+    )
+    if exclude_id is not None:
+        query = query.filter(Item.id != exclude_id)
+    rows = query.order_by(score.desc()).limit(limit).all()
+    return [
+        {"id": item.id, "name": item.name, "similarity": round(float(sim), 3)}
+        for item, sim in rows
+    ]
+
+
+def merge_items(db: Session, source_id: int, into_item_id: int) -> dict:
+    """Fusiona source dentro de into: stock, movimientos, alias y nombre.
+
+    El artículo source queda inactivo. Devuelve un resumen del traspaso.
+    """
+    from app.models.movement import Movement
+
+    if source_id == into_item_id:
+        raise ValueError("An item cannot be merged into itself.")
+
+    source = db.query(Item).filter(Item.id == source_id).first()
+    target = db.query(Item).filter(Item.id == into_item_id).first()
+    if not source or not target:
+        raise LookupError("Item not found.")
+    if not target.active:
+        raise ValueError("The destination item is inactive.")
+    if not source.active:
+        raise ValueError("The source item is already inactive.")
+
+    quantity_moved = 0
+    boxes_merged = 0
+    for row in db.query(BoxInventory).filter(BoxInventory.item_id == source.id).all():
+        existing = db.query(BoxInventory).filter(
+            BoxInventory.box_id == row.box_id,
+            BoxInventory.item_id == target.id,
+        ).first()
+        quantity_moved += row.quantity
+        boxes_merged += 1
+        if existing:
+            existing.quantity += row.quantity
+            db.delete(row)
+        else:
+            row.item_id = target.id
+
+    movements_moved = (
+        db.query(Movement)
+        .filter(Movement.item_id == source.id)
+        .update({Movement.item_id: target.id}, synchronize_session=False)
+    )
+
+    aliases_moved = 0
+    for alias in db.query(ItemAlias).filter(ItemAlias.item_id == source.id).all():
+        clash = db.query(ItemAlias).filter(
+            ItemAlias.alias_normalized == alias.alias_normalized,
+            ItemAlias.item_id != source.id,
+        ).first()
+        if clash:
+            db.delete(alias)
+        else:
+            alias.item_id = target.id
+            aliases_moved += 1
+
+    # El nombre del artículo fusionado pasa a ser alias del destino para que
+    # las búsquedas anteriores lo sigan encontrando.
+    source_name_norm = source.normalized
+    if source_name_norm and source_name_norm != target.normalized:
+        clash = db.query(ItemAlias).filter(
+            ItemAlias.alias_normalized == source_name_norm
+        ).first()
+        if not clash:
+            db.add(ItemAlias(item_id=target.id, alias_normalized=source_name_norm))
+            aliases_moved += 1
+
+    source.active = False
+    db.commit()
+    db.refresh(target)
+
+    return {
+        "into_item_id": target.id,
+        "merged_item_id": source.id,
+        "boxes_merged": boxes_merged,
+        "quantity_moved": quantity_moved,
+        "movements_moved": movements_moved,
+        "aliases_moved": aliases_moved,
+    }

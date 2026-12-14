@@ -10,12 +10,6 @@ from app.models.box_inventory import BoxInventory
 from app.schemas.movement import MovementCreate
 
 def create_movement(db: Session, data: MovementCreate) -> Movement:
-    if data.movement_type == "ADJUST":
-        raise HTTPException(
-            status_code=status.HTTP_501_NOT_IMPLEMENTED,
-            detail="ADJUST no implementado todavía (F3)",
-        )
-
     # 1. Validate item exists and active
     item = db.query(Item).filter(Item.id == data.item_id).first()
     if not item:
@@ -51,11 +45,11 @@ def create_movement(db: Session, data: MovementCreate) -> Movement:
 
     # 3. Validate destination box if required
     dest_box = None
-    if data.movement_type in ("ADD", "TRANSFER"):
+    if data.movement_type in ("ADD", "TRANSFER", "ADJUST"):
         if not data.destination_box_id:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail="destination_box_id is required for ADD and TRANSFER.",
+                detail="destination_box_id is required for ADD, TRANSFER and ADJUST.",
             )
         dest_box = db.query(Box).filter(Box.id == data.destination_box_id).first()
         if not dest_box:
@@ -119,6 +113,24 @@ def create_movement(db: Session, data: MovementCreate) -> Movement:
             db.delete(inv)
         else:
             inv.quantity -= data.quantity
+
+    elif data.movement_type == "ADJUST":
+        # Recuento: la caja queda con exactamente quantity unidades del artículo.
+        inv = db.query(BoxInventory).filter(
+            BoxInventory.box_id == data.destination_box_id,
+            BoxInventory.item_id == data.item_id
+        ).first()
+        if data.quantity == 0:
+            if inv:
+                db.delete(inv)
+        elif inv:
+            inv.quantity = data.quantity
+        else:
+            db.add(BoxInventory(
+                box_id=data.destination_box_id,
+                item_id=data.item_id,
+                quantity=data.quantity
+            ))
 
     elif data.movement_type == "TRANSFER":
         if data.source_box_id == data.destination_box_id:

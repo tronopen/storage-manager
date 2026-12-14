@@ -245,23 +245,219 @@ def test_add_to_unknown_box_is_404_and_writes_nothing(client, helpers):
     assert movements == 0
 
 
-def test_adjust_returns_501(client, helpers):
+def test_adjust_sets_absolute_quantity(client, helpers):
+    make_category, make_item, make_box, stock = helpers
+    cat = make_category()
+    item = make_item(cat)
+    box = make_box()
+
+    added = client.post(
+        "/api/movements",
+        json={
+            "item_id": item,
+            "movement_type": "ADD",
+            "quantity": 5,
+            "destination_box_id": box["id"],
+            "source": "API",
+        },
+    )
+    assert added.status_code == 201, added.text
+    assert stock(box["id"], item) == 5
+
+    # Recuento: la caja queda en 2, no en 7
+    adjusted = client.post(
+        "/api/movements",
+        json={
+            "item_id": item,
+            "movement_type": "ADJUST",
+            "quantity": 2,
+            "destination_box_id": box["id"],
+            "source": "API",
+            "notes": "recuento",
+        },
+    )
+    assert adjusted.status_code == 201, adjusted.text
+    assert stock(box["id"], item) == 2
+    assert adjusted.json()["quantity"] == 2
+    assert adjusted.json()["affected_boxes"][0]["quantity"] == 2
+
+    # Recuento a cero: desaparece la fila de inventario
+    zero = client.post(
+        "/api/movements",
+        json={
+            "item_id": item,
+            "movement_type": "ADJUST",
+            "quantity": 0,
+            "destination_box_id": box["id"],
+            "source": "API",
+        },
+    )
+    assert zero.status_code == 201, zero.text
+    assert stock(box["id"], item) == 0
+    with app.database.engine.connect() as conn:
+        assert conn.execute(text("SELECT count(*) FROM box_inventory")).scalar() == 0
+
+    # Ajustar una caja vacía crea la fila
+    from_zero = client.post(
+        "/api/movements",
+        json={
+            "item_id": item,
+            "movement_type": "ADJUST",
+            "quantity": 7,
+            "destination_box_id": box["id"],
+            "source": "API",
+        },
+    )
+    assert from_zero.status_code == 201, from_zero.text
+    assert stock(box["id"], item) == 7
+
+
+def test_adjust_validation(client, helpers):
     make_category, make_item, make_box, _ = helpers
     cat = make_category()
     item = make_item(cat)
     box = make_box()
 
-    response = client.post(
+    # Sin caja
+    r = client.post(
+        "/api/movements",
+        json={"item_id": item, "movement_type": "ADJUST", "quantity": 1, "source": "API"},
+    )
+    assert r.status_code == 422
+    # Con caja de origen
+    r = client.post(
         "/api/movements",
         json={
             "item_id": item,
             "movement_type": "ADJUST",
             "quantity": 1,
+            "source_box_id": box["id"],
             "destination_box_id": box["id"],
-            "source": "WEB",
+            "source": "API",
         },
     )
-    assert response.status_code == 501
+    assert r.status_code == 422
+    # Negativa
+    r = client.post(
+        "/api/movements",
+        json={
+            "item_id": item,
+            "movement_type": "ADJUST",
+            "quantity": -1,
+            "destination_box_id": box["id"],
+            "source": "API",
+        },
+    )
+    assert r.status_code == 422
+    # En una caja inexistente
+    r = client.post(
+        "/api/movements",
+        json={
+            "item_id": item,
+            "movement_type": "ADJUST",
+            "quantity": 1,
+            "destination_box_id": 9999,
+            "source": "API",
+        },
+    )
+    assert r.status_code == 404
+    # ADD con cantidad 0 sigue rechazado
+    r = client.post(
+        "/api/movements",
+        json={
+            "item_id": item,
+            "movement_type": "ADD",
+            "quantity": 0,
+            "destination_box_id": box["id"],
+            "source": "API",
+        },
+    )
+    assert r.status_code == 422
+
+
+def test_merge_items_moves_stock_and_aliases(client, helpers):
+    make_category, make_item, make_box, stock = helpers
+    cat = make_category()
+    keep = make_item(cat, "Pendrive USB")
+    dup = make_item(cat, "Pendrive usb 32G")
+    box1 = make_box("Caja 1")
+    box2 = make_box("Caja 2")
+
+    client.post(
+        f"/api/items/{dup}/aliases", json={"alias": "memoria usb"}
+    )
+
+    for item_id, box_id, qty in ((keep, box1["id"], 1), (dup, box1["id"], 3), (dup, box2["id"], 2)):
+        r = client.post(
+            "/api/movements",
+            json={
+                "item_id": item_id,
+                "movement_type": "ADD",
+                "quantity": qty,
+                "destination_box_id": box_id,
+                "source": "API",
+            },
+        )
+        assert r.status_code == 201, r.text
+
+    merged = client.post(f"/api/items/{dup}/merge", json={"into_item_id": keep})
+    assert merged.status_code == 200, merged.text
+    body = merged.json()
+    assert body["into_item_id"] == keep
+    assert body["merged_item_id"] == dup
+    assert body["quantity_moved"] == 5
+    assert body["boxes_merged"] == 2
+
+    assert stock(box1["id"], keep) == 4
+    assert stock(box2["id"], keep) == 2
+    assert stock(box1["id"], dup) == 0
+
+    keep_detail = client.get(f"/api/items/{keep}").json()
+    assert keep_detail["total_quantity"] == 6
+    assert "memoria usb" in keep_detail["aliases"]
+    assert "pendrive usb 32g" in keep_detail["aliases"]
+
+    # El artículo fusionado queda inactivo y no se puede fusionar dos veces
+    dup_detail = client.get(f"/api/items/{dup}").json()
+    assert dup_detail["active"] is False
+    again = client.post(f"/api/items/{dup}/merge", json={"into_item_id": keep})
+    assert again.status_code == 409
+    # No se puede fusionar consigo mismo
+    self_merge = client.post(f"/api/items/{keep}/merge", json={"into_item_id": keep})
+    assert self_merge.status_code == 409
+    # Los movimientos históricos apuntan al artículo que sobrevive
+    with app.database.engine.connect() as conn:
+        assert conn.execute(
+            text("SELECT count(*) FROM movements WHERE item_id = :i"), {"i": dup}
+        ).scalar() == 0
+        assert conn.execute(
+            text("SELECT count(*) FROM movements WHERE item_id = :i"), {"i": keep}
+        ).scalar() == 3
+
+
+def test_create_item_warns_about_similar(client, helpers):
+    make_category, _, _, _ = helpers
+    cat = make_category()
+
+    first = client.post("/api/items", json={"name": "Pendrive USB", "category_id": cat})
+    assert first.status_code == 201, first.text
+    assert first.json()["similar_items"] == []
+
+    second = client.post("/api/items", json={"name": "Pendrive USBB", "category_id": cat})
+    assert second.status_code == 201, second.text
+    similar = second.json()["similar_items"]
+    assert len(similar) == 1
+    assert similar[0]["name"] == "Pendrive USB"
+    assert similar[0]["similarity"] > 0.45
+
+    listing = client.get("/api/items/similar", params={"name": "pendrve usb"})
+    assert listing.status_code == 200, listing.text
+    assert any(row["name"] == "Pendrive USB" for row in listing.json())
+
+    # Nada parecido no devuelve avisos
+    unrelated = client.get("/api/items/similar", params={"name": "llave allen 4mm"})
+    assert unrelated.status_code == 200
+    assert unrelated.json() == []
 
 
 def test_box_contents_and_by_token(client, helpers):

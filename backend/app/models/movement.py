@@ -12,7 +12,7 @@ class Movement(Base):
 
     __table_args__ = (
         CheckConstraint(
-            "quantity > 0",
+            "quantity > 0 OR (movement_type = 'ADJUST' AND quantity >= 0)",
             name="ck_movement_quantity_positive",
         ),
         CheckConstraint(
@@ -32,7 +32,7 @@ class Movement(Base):
               OR
               (movement_type = 'TRANSFER' AND source_box_id IS NOT NULL AND destination_box_id IS NOT NULL AND source_box_id <> destination_box_id)
               OR
-              (movement_type = 'ADJUST')
+              (movement_type = 'ADJUST' AND destination_box_id IS NOT NULL AND source_box_id IS NULL)
             )
             """,
             name="ck_movement_boxes_coherent",
