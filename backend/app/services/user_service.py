@@ -196,6 +196,7 @@ def upsert_sso_user(
     user = get_by_ha_user_id(db, ha_id)
     if user is not None:
         user.display_name = display_name or user.display_name
+        user.last_login_at = datetime.now(timezone.utc)
         db.commit()
         db.refresh(user)
         return user
@@ -208,8 +209,15 @@ def upsert_sso_user(
         active=True,
         ha_user_id=ha_id,
         display_name=display_name,
+        last_login_at=datetime.now(timezone.utc),
     )
     db.add(user)
     db.commit()
     db.refresh(user)
     return user
+
+
+def touch_login(db: Session, user: WebUser) -> None:
+    """Marca el último acceso (usado por el alta inicial y el SSO)."""
+    user.last_login_at = datetime.now(timezone.utc)
+    db.commit()

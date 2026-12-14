@@ -257,6 +257,7 @@ def setup_submit(
             error=str(exc),
             username=username,
         )
+    user_service.touch_login(db, user)
     response = RedirectResponse("/web", status_code=303)
     _set_session_cookie(response, make_session_cookie(user))
     return response
