@@ -43,10 +43,11 @@ class StorageManagerCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def _headers(self) -> dict[str, str]:
         return {"X-API-Key": self._token} if self._token else {}
 
-    async def _get(self, path: str):
+    async def _get(self, path: str, params: dict[str, Any] | None = None):
         try:
             async with self._session.get(
                 f"{self._url}{path}",
+                params=params,
                 headers=self._headers,
                 timeout=REQUEST_TIMEOUT,
             ) as response:
@@ -63,12 +64,16 @@ class StorageManagerCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             raise UpdateFailed(f"Error de comunicación con {self._url}: {err}") from err
 
     async def _async_update_data(self) -> dict[str, Any]:
-        boxes = await self._get("/api/boxes?include_inactive=false")
-        items = await self._get("/api/items?limit=500&include_inactive=false")
+        boxes = await self._get(
+            "/api/boxes", {"include_inactive": "false"}
+        )
+        items = await self._get(
+            "/api/items", {"limit": 500, "include_inactive": "false"}
+        )
 
         since = dt_util.start_of_local_day().isoformat()
         movements = await self._get(
-            f"/api/movements?since={since}&limit=200"
+            "/api/movements", {"since": since, "limit": 200}
         )
 
         def created_at(movement: dict[str, Any]):
