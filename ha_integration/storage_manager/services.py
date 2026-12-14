@@ -7,7 +7,7 @@ import logging
 import aiohttp
 import voluptuous as vol
 
-from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 
@@ -22,6 +22,10 @@ SERVICE_ADD_ITEM = "add_item"
 SERVICE_REMOVE_ITEM = "remove_item"
 SERVICE_TRANSFER = "transfer"
 SERVICE_ASSIGN_TAG = "assign_tag"
+SERVICE_CREATE_BOX = "create_box"
+SERVICE_CREATE_ITEM = "create_item"
+SERVICE_CREATE_CATEGORY = "create_category"
+SERVICE_GET_BOX = "get_box"
 
 BASE_SCHEMA = {
     vol.Required("item_name"): cv.string,
@@ -37,6 +41,24 @@ ASSIGN_TAG_SCHEMA = vol.Schema(
         vol.Optional("tag_id"): cv.string,
     }
 )
+CREATE_BOX_SCHEMA = vol.Schema(
+    {
+        vol.Required("description"): cv.string,
+        vol.Optional("location"): cv.string,
+        vol.Optional("capacity_note"): cv.string,
+        vol.Optional("nfc_tag"): cv.string,
+    }
+)
+CREATE_ITEM_SCHEMA = vol.Schema(
+    {
+        vol.Required("name"): cv.string,
+        vol.Optional("category", default="General"): cv.string,
+        vol.Optional("unit", default="ud"): cv.string,
+        vol.Optional("description"): cv.string,
+    }
+)
+CREATE_CATEGORY_SCHEMA = vol.Schema({vol.Required("name"): cv.string})
+GET_BOX_SCHEMA = vol.Schema({vol.Required("box_code"): cv.string})
 
 
 def _coordinator(hass: HomeAssistant) -> StorageManagerCoordinator:
@@ -200,6 +222,119 @@ async def async_setup_services(hass: HomeAssistant) -> None:
                 )
         await coordinator.async_request_refresh()
 
+    async def handle_create_category(call: ServiceCall) -> dict:
+        coordinator = _coordinator(hass)
+        session = coordinator._session  # noqa: SLF001
+        async with session.post(
+            f"{coordinator._url}/api/categories",  # noqa: SLF001
+            json={"name": call.data["name"]},
+            headers=coordinator._headers,  # noqa: SLF001
+            timeout=TIMEOUT,
+        ) as response:
+            body = await response.json()
+            if response.status == 409:
+                raise HomeAssistantError(f"La categoría '{call.data['name']}' ya existe")
+            if response.status != 201:
+                raise HomeAssistantError(f"No se pudo crear la categoría: HTTP {response.status}")
+        return {"id": body["id"], "name": body["name"]}
+
+    async def handle_create_box(call: ServiceCall) -> dict:
+        coordinator = _coordinator(hass)
+        session = coordinator._session  # noqa: SLF001
+        payload = {
+            key: call.data[key]
+            for key in ("description", "location", "capacity_note", "nfc_tag")
+            if call.data.get(key)
+        }
+        async with session.post(
+            f"{coordinator._url}/api/boxes",  # noqa: SLF001
+            json=payload,
+            headers=coordinator._headers,  # noqa: SLF001
+            timeout=TIMEOUT,
+        ) as response:
+            body = await response.json()
+            if response.status == 409:
+                raise HomeAssistantError("Ese tag NFC ya está asignado a otra caja")
+            if response.status != 201:
+                raise HomeAssistantError(f"No se pudo crear la caja: HTTP {response.status}")
+        await coordinator.async_request_refresh()
+        return {"code": body["code"], "id": body["id"], "token": body["token"]}
+
+    async def handle_create_item(call: ServiceCall) -> dict:
+        coordinator = _coordinator(hass)
+        session = coordinator._session  # noqa: SLF001
+        category = call.data["category"]
+
+        async with session.get(
+            f"{coordinator._url}/api/categories",  # noqa: SLF001
+            headers=coordinator._headers,  # noqa: SLF001
+            timeout=TIMEOUT,
+        ) as response:
+            categories = await response.json()
+        match = next(
+            (c for c in categories if c["name"].lower() == category.lower()), None
+        )
+        if match:
+            category_id = match["id"]
+        else:
+            async with session.post(
+                f"{coordinator._url}/api/categories",  # noqa: SLF001
+                json={"name": category},
+                headers=coordinator._headers,  # noqa: SLF001
+                timeout=TIMEOUT,
+            ) as response:
+                if response.status != 201:
+                    raise HomeAssistantError("No se pudo crear la categoría")
+                category_id = (await response.json())["id"]
+
+        payload = {
+            "name": call.data["name"],
+            "category_id": category_id,
+            "unit": call.data["unit"],
+        }
+        if call.data.get("description"):
+            payload["description"] = call.data["description"]
+
+        async with session.post(
+            f"{coordinator._url}/api/items",  # noqa: SLF001
+            json=payload,
+            headers=coordinator._headers,  # noqa: SLF001
+            timeout=TIMEOUT,
+        ) as response:
+            body = await response.json()
+            if response.status == 409:
+                raise HomeAssistantError(
+                    f"Ya existe un artículo equivalente: {body.get('detail')}"
+                )
+            if response.status != 201:
+                raise HomeAssistantError(f"No se pudo crear el artículo: HTTP {response.status}")
+        await coordinator.async_request_refresh()
+        return {"id": body["id"], "name": body["name"], "normalized": body["normalized"]}
+
+    async def handle_get_box(call: ServiceCall) -> dict:
+        coordinator = _coordinator(hass)
+        session = coordinator._session  # noqa: SLF001
+        box_id = _resolve_box(coordinator, call.data["box_code"])
+        async with session.get(
+            f"{coordinator._url}/api/boxes/{box_id}/contents",  # noqa: SLF001
+            headers=coordinator._headers,  # noqa: SLF001
+            timeout=TIMEOUT,
+        ) as response:
+            if response.status != 200:
+                raise HomeAssistantError(
+                    f"No se pudo leer la caja: HTTP {response.status}"
+                )
+            body = await response.json()
+        return {
+            "code": body["box"]["code"],
+            "description": body["box"].get("description"),
+            "total_units": body["total_units"],
+            "items": [
+                {"name": row["name"], "quantity": row["quantity"], "unit": row["unit"]}
+                for row in body["items"]
+            ],
+        }
+
     hass.services.async_register(
         DOMAIN, SERVICE_ADD_ITEM, handle_add_item, schema=ADD_REMOVE_SCHEMA
     )
@@ -212,6 +347,34 @@ async def async_setup_services(hass: HomeAssistant) -> None:
     hass.services.async_register(
         DOMAIN, SERVICE_ASSIGN_TAG, handle_assign_tag, schema=ASSIGN_TAG_SCHEMA
     )
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_CREATE_BOX,
+        handle_create_box,
+        schema=CREATE_BOX_SCHEMA,
+        supports_response=SupportsResponse.OPTIONAL,
+    )
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_CREATE_ITEM,
+        handle_create_item,
+        schema=CREATE_ITEM_SCHEMA,
+        supports_response=SupportsResponse.OPTIONAL,
+    )
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_CREATE_CATEGORY,
+        handle_create_category,
+        schema=CREATE_CATEGORY_SCHEMA,
+        supports_response=SupportsResponse.OPTIONAL,
+    )
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_GET_BOX,
+        handle_get_box,
+        schema=GET_BOX_SCHEMA,
+        supports_response=SupportsResponse.ONLY,
+    )
 
 
 async def async_unload_services(hass: HomeAssistant) -> None:
@@ -220,6 +383,10 @@ async def async_unload_services(hass: HomeAssistant) -> None:
         SERVICE_REMOVE_ITEM,
         SERVICE_TRANSFER,
         SERVICE_ASSIGN_TAG,
+        SERVICE_CREATE_BOX,
+        SERVICE_CREATE_ITEM,
+        SERVICE_CREATE_CATEGORY,
+        SERVICE_GET_BOX,
     ):
         if hass.services.has_service(DOMAIN, service):
             hass.services.async_remove(DOMAIN, service)

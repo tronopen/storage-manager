@@ -99,3 +99,79 @@ assign_tag:
       required: false
       selector:
         text:
+create_category:
+  name: Crear categoría
+  description: Da de alta una categoría. Devuelve su id.
+  fields:
+    name:
+      name: Nombre
+      required: true
+      example: Herramientas
+      selector:
+        text:
+create_box:
+  name: Crear caja
+  description: >-
+    Da de alta una caja vacía y devuelve su código (CAJ-001). El tag NFC es
+    opcional y se puede asignar después con assign_tag.
+  fields:
+    description:
+      name: Descripción
+      description: Qué guardas o de qué es la caja.
+      required: true
+      example: Caja de herramientas
+      selector:
+        text:
+    location:
+      name: Ubicación
+      description: Dónde está, en texto libre.
+      required: false
+      example: Armario del pasillo
+      selector:
+        text:
+    capacity_note:
+      name: Nota de capacidad
+      required: false
+      example: Hasta 30 kg
+      selector:
+        text:
+    nfc_tag:
+      name: Tag NFC
+      description: UID del tag, si ya lo tienes grabado.
+      required: false
+      selector:
+        text:
+create_item:
+  name: Crear artículo
+  description: >-
+    Da de alta un artículo. Si la categoría no existe, la crea. Rechaza nombres
+    equivalentes ya existentes (mayúsculas y acentos no cuentan).
+  fields:
+    name:
+      name: Nombre
+      required: true
+      example: Tornillo 4x40
+      selector:
+        text:
+    category:
+      name: Categoría
+      required: false
+      default: General
+      selector:
+        text:
+    unit:
+      name: Unidad
+      required: false
+      default: ud
+      selector:
+        text:
+get_box:
+  name: Consultar contenido de una caja
+  description: Devuelve el contenido de la caja y el total de unidades.
+  fields:
+    box_code:
+      name: Caja
+      required: true
+      example: CAJ-001
+      selector:
+        text:
