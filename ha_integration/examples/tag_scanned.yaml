@@ -27,8 +27,8 @@ actions:
               message: >-
                 {{ state_attr('sensor.storage_boxes', 'boxes', {}).get(code, '') }}
               data:
-                url: "/lovelace/storage?box={{ code }}"
-                clickAction: "/lovelace/storage?box={{ code }}"
+                url: "/storage-manager/cajas?box={{ code }}"
+                clickAction: "/storage-manager/cajas?box={{ code }}"
     default:
       - action: persistent_notification.create
         data:

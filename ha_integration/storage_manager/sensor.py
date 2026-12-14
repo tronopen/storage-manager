@@ -73,6 +73,8 @@ class StorageBoxesSensor(StorageManagerSensor):
                 for box in boxes
                 if box.get("nfc_tag")
             },
+            # contenido por caja, para el panel
+            "contents": self.coordinator.data.get("contents", {}),
         }
 
 

@@ -82,10 +82,27 @@ class StorageManagerCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         last_movement = max(movements, key=created_at) if movements else None
 
+        # Contenido de cada caja (para el panel). Una petición por caja y refresco.
+        contents: dict[str, Any] = {}
+        for box in boxes[:50]:
+            data = await self._get(f"/api/boxes/{box['id']}/contents")
+            contents[box["code"]] = {
+                "total_units": data["total_units"],
+                "items": [
+                    {
+                        "name": row["name"],
+                        "quantity": row["quantity"],
+                        "unit": row["unit"],
+                    }
+                    for row in data["items"]
+                ],
+            }
+
         return {
             "boxes": boxes,
             "items": items,
             "movements": movements,
+            "contents": contents,
             "active_boxes_count": len(boxes),
             "active_items_count": len(items),
             "movements_today_count": len(movements),
