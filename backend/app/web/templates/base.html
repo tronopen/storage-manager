@@ -186,14 +186,18 @@
 <body>
   <header class="topbar">
     <div class="brand"><a href="/web">Storage Manager</a></div>
-    {% if request.url.path != '/web/login' %}
+    {% if request.url.path not in ['/web/login', '/web/setup'] %}
     <nav class="mainnav">
       <a href="/web" class="{{ 'active' if active == 'home' else '' }}">Buscar</a>
       <a href="/web/boxes" class="{{ 'active' if active == 'boxes' else '' }}">Cajas</a>
       <a href="/web/items" class="{{ 'active' if active == 'items' else '' }}">Artículos</a>
       <a href="/web/movements" class="{{ 'active' if active == 'movements' else '' }}">Movimientos</a>
+      {% if is_admin %}
+      <a href="/web/users" class="{{ 'active' if active == 'users' else '' }}">Usuarios</a>
+      {% endif %}
     </nav>
-    {% if auth_enabled %}
+    {% if current_session or auth_enabled %}
+    {% if current_user_name %}<span class="session-user">{{ current_user_name }}</span>{% endif %}
     <form class="logout-form" method="post" action="/web/logout">
       <button type="submit">Salir</button>
     </form>

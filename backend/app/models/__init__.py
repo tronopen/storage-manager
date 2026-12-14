@@ -4,6 +4,7 @@ from app.models.item_alias import ItemAlias
 from app.models.box import Box
 from app.models.box_inventory import BoxInventory
 from app.models.movement import Movement
+from app.models.web_user import WebUser
 
 __all__ = [
     "Category",
@@ -12,4 +13,5 @@ __all__ = [
     "Box",
     "BoxInventory",
     "Movement",
+    "WebUser",
 ]

@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Configuración inicial · Storage Manager{% endblock %}
+{% block content %}
+<div class="login-wrap">
+  <div class="card">
+    <h1>Primer acceso</h1>
+    <p class="muted">No hay usuarios activos. Crea el primer administrador para acceder a la web.</p>
+    {% if error %}<div class="flash err">{{ error }}</div>{% endif %}
+    <form class="stack" method="post" action="/web/setup">
+      {% if requires_token %}
+      <div class="field">
+        <label for="token">Token de acceso (API_TOKEN)</label>
+        <input id="token" name="token" type="password" required autocomplete="current-password">
+      </div>
+      {% endif %}
+      <div class="field">
+        <label for="username">Usuario</label>
+        <input id="username" name="username" type="text" value="{{ username or '' }}" required autofocus autocomplete="username">
+      </div>
+      <div class="field">
+        <label for="password">Contraseña (mínimo 10 caracteres)</label>
+        <input id="password" name="password" type="password" required minlength="10" autocomplete="new-password">
+      </div>
+      <div class="actions">
+        <button type="submit">Crear administrador</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

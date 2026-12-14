@@ -86,12 +86,46 @@ Además de la API, el backend sirve una web de administración en `/web`
 (Jinja2 + HTMX vendorizado en `backend/app/web/static/htmx.min.js`, sin CDN,
 CSS propio embebido y diseño responsive).
 
-- **Acceso**: `http://<host>:8000/web`. Si `API_TOKEN` está definido, la web
-  pide login con ese token y crea una cookie de sesión firmada con
-  `itsdangerous` (`HttpOnly`, `SameSite=Lax`, 12 h) con botón de salir en la
-  cabecera. Si `API_TOKEN` no existe, `/web` entra directamente.
+- **Acceso por usuarios**: al existir usuarios activos, `/web` exige sesión
+  (usuario/contraseña local o SSO de Home Assistant) con una cookie de sesión
+  firmada con `itsdangerous` (`HttpOnly`, `SameSite=Lax`, 12 h). Las sesiones
+  se invalidan al cambiar la contraseña o borrar el usuario.
+- **Primer acceso** (`/web/setup`): si no hay usuarios activos, la web redirige
+  al alta del primer administrador. Si `API_TOKEN` está definido, pide ese
+  token además de usuario y contraseña.
+- **Roles**: `admin` puede gestionar todo, incluido el panel `/web/users`
+  (listar, crear, cambiar rol, resetear contraseña, activar/desactivar y
+  borrar). `viewer` solo puede hacer `GET`; cualquier `POST` devuelve 403.
+  Siempre queda al menos un administrador activo: no se puede desactivar,
+  borrar ni degradar al último.
+- **Token de emergencia**: si `API_TOKEN` está definido, el login muestra el
+  enlace «Entrar con token» y ese token sigue dando acceso total como admin.
+- **SSO de Home Assistant** (opcional): activo solo si `HA_URL` está
+  definido. Variables:
+  - `HA_URL`: URL pública de Home Assistant que usa el navegador
+    (p. ej. `https://hass.josecpolo.com`). La redirección a `/auth/authorize`
+    usa siempre esta URL y admite `https` (WebSocket `wss`).
+  - `HA_INTERNAL_URL`: opcional, URL de Home Assistant alcanzable desde el
+    backend para el `POST /auth/token` y el WebSocket `/api/websocket`
+    (p. ej. `http://192.168.50.113:8123`). Si está vacío, se usa `HA_URL`.
+  - `HA_CLIENT_ID`: client id OAuth2 (por defecto
+    `https://storage.josecpolo.com/`).
+  - `HA_REDIRECT_URI`: redirect URI (por defecto
+    `https://storage.josecpolo.com/web/auth/ha/callback`).
+
+  El flujo usa OAuth2 + PKCE (`GET /web/auth/ha` → autorización en HA →
+  `GET /web/auth/ha/callback`), canjea el código en `/auth/token` y resuelve la
+  identidad con el WebSocket `auth/current_user` de HA. Los usuarios `owner`
+  se vinculan como `admin` y el resto como `viewer`; se crea/actualiza su fila
+  en `web_users` por `ha_user_id`. La contraseña local es opcional para estos
+  usuarios.
+- **Contraseñas locales**: PBKDF2-HMAC-SHA256, 600 000 iteraciones, salt de
+  16 bytes (`app/web/passwords.py`, sin dependencias nuevas).
+- **Rate limit de login**: en memoria, por IP: 5 fallos en 5 minutos → 429;
+  se reinicia al acertar.
 - **API sin cambios**: `/api/*` sigue exigiendo `X-API-Key` como antes;
-  `/health` y `/openapi.json` siguen abiertos.
+  `/health` y `/openapi.json` siguen abiertos; `/web/*` (incluido
+  `/web/auth/ha*`) está exento del middleware `X-API-Key`.
 - **Vistas**:
   - **Buscar** (`/web`): buscador por nombre/alias que muestra el artículo,
     su unidad, el total y en qué cajas está (código, descripción, cantidad).
@@ -105,6 +139,9 @@ CSS propio embebido y diseño responsive).
     y cajas, añadir alias, fusionar duplicado eligiendo destino y baja lógica.
   - **Movimientos** (`/web/movements`): últimos 50 con filtro por caja y
     artículo.
+  - **Usuarios** (`/web/users`, solo admin): listado con rol, estado, vínculo
+    con Home Assistant y último acceso; alta, cambio de rol, reseteo de
+    contraseña, activar/desactivar y borrar.
 
 La web reutiliza los servicios de `backend/app/services` y no modifica los
 contratos `/api`.
