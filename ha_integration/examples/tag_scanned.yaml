@@ -1,0 +1,15 @@
+alias: "Storage Manager: Box NFC Scanned"
+description: "When an NFC tag is scanned, store box code in helper and navigate to dashboard view."
+trigger:
+  - platform: event
+    event_type: tag_scanned
+action:
+  - service: input_text.set_value
+    target:
+      entity_id: input_text.storage_selected_box
+    data:
+      value: "{{ trigger.event.data.tag_id }}"
+  - service: browser_mod.navigate
+    data:
+      path: "/lovelace/storage?box={{ trigger.event.data.tag_id }}"
+mode: single

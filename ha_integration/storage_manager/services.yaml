@@ -1,0 +1,83 @@
+add_item:
+  name: Añadir artículo a una caja
+  description: Suma unidades de un artículo a una caja concreta.
+  fields:
+    item_name:
+      name: Artículo
+      description: Nombre del artículo tal y como está dado de alta.
+      required: true
+      example: Pilas AA
+      selector:
+        text:
+    box_code:
+      name: Caja
+      description: Código de la caja, por ejemplo CAJ-001.
+      required: true
+      example: CAJ-001
+      selector:
+        text:
+    quantity:
+      name: Cantidad
+      description: Unidades a añadir.
+      required: false
+      default: 1
+      selector:
+        number:
+          min: 1
+          max: 999
+          mode: box
+remove_item:
+  name: Sacar artículo de una caja
+  description: Resta unidades de un artículo de una caja concreta.
+  fields:
+    item_name:
+      name: Artículo
+      description: Nombre del artículo.
+      required: true
+      selector:
+        text:
+    box_code:
+      name: Caja
+      description: Código de la caja de origen.
+      required: true
+      example: CAJ-001
+      selector:
+        text:
+    quantity:
+      name: Cantidad
+      description: Unidades a sacar.
+      required: false
+      default: 1
+      selector:
+        number:
+          min: 1
+          max: 999
+          mode: box
+transfer:
+  name: Traspasar artículo entre cajas
+  description: Mueve unidades de un artículo de una caja a otra.
+  fields:
+    item_name:
+      name: Artículo
+      required: true
+      selector:
+        text:
+    box_code:
+      name: Caja de origen
+      required: true
+      selector:
+        text:
+    to_box_code:
+      name: Caja de destino
+      required: true
+      selector:
+        text:
+    quantity:
+      name: Cantidad
+      required: false
+      default: 1
+      selector:
+        number:
+          min: 1
+          max: 999
+          mode: box

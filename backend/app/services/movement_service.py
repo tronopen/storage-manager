@@ -1,4 +1,5 @@
 from fastapi import HTTPException, status
+from datetime import datetime
 from sqlalchemy import or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -215,7 +216,14 @@ def get_movements(
             )
         )
     if since is not None:
-        query = query.filter(Movement.created_at >= since)
+        try:
+            since_dt = datetime.fromisoformat(str(since).replace("Z", "+00:00"))
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="`since` must be an ISO 8601 datetime.",
+            ) from exc
+        query = query.filter(Movement.created_at >= since_dt)
 
     total_count = query.count()
     movements = query.order_by(Movement.created_at.desc()).offset(offset).limit(limit).all()

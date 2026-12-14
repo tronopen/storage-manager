@@ -1,0 +1,39 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Storage Manager",
+        "description": "URL of the API and, if enabled, the API key.",
+        "data": {
+          "url": "API URL",
+          "token": "API key (optional)",
+          "scan_interval": "Update interval (seconds)"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Cannot connect to the API",
+      "invalid_auth": "Invalid API key",
+      "unknown": "Unexpected error"
+    },
+    "abort": {
+      "already_configured": "This API is already configured",
+      "cannot_connect": "Cannot connect to the API",
+      "invalid_auth": "Invalid API key"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "storage_boxes": {"name": "Boxes"},
+      "storage_items": {"name": "Items"},
+      "storage_movements_today": {"name": "Movements today"},
+      "storage_last_movement": {"name": "Last movement"},
+      "storage_boxes_without_tag": {"name": "Boxes without NFC"}
+    }
+  },
+  "services": {
+    "add_item": {"name": "Add item to a box"},
+    "remove_item": {"name": "Remove item from a box"},
+    "transfer": {"name": "Transfer item between boxes"}
+  }
+}

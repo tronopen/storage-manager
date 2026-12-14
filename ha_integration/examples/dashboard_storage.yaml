@@ -1,0 +1,39 @@
+title: Storage Manager
+views:
+  - title: Box Inventory
+    path: storage
+    icon: mdi:package-variant
+    cards:
+      - type: entities
+        title: Selected Box & Quick Info
+        entities:
+          - entity: input_text.storage_selected_box
+            name: Selected Box / NFC Tag
+          - entity: sensor.storage_boxes
+          - entity: sensor.storage_items
+          - entity: sensor.storage_movements_today
+          - entity: sensor.storage_last_movement
+
+      - type: horizontal-stack
+        cards:
+          - type: button
+            name: Add 1 Item
+            icon: mdi:plus
+            tap_action:
+              action: call-service
+              service: storage_manager.add_item
+              service_data:
+                box_code: "{{ states('input_text.storage_selected_box') }}"
+                item_name: "Tornillos"
+                quantity: 1
+
+          - type: button
+            name: Remove 1 Item
+            icon: mdi:minus
+            tap_action:
+              action: call-service
+              service: storage_manager.remove_item
+              service_data:
+                box_code: "{{ states('input_text.storage_selected_box') }}"
+                item_name: "Tornillos"
+                quantity: 1

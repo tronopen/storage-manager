@@ -328,3 +328,36 @@ def test_movements_list_filters_by_box(client, helpers):
     assert response.status_code == 200, response.text
     assert len(response.json()) == 1
     assert response.headers["X-Total-Count"] == "1"
+
+
+def test_movements_filter_by_since_accepts_iso_datetime(client, helpers):
+    make_category, make_item, make_box, _ = helpers
+    cat = make_category()
+    item = make_item(cat)
+    box = make_box()
+
+    client.post(
+        "/api/movements",
+        json={
+            "item_id": item,
+            "movement_type": "ADD",
+            "quantity": 1,
+            "destination_box_id": box["id"],
+            "source": "WEB",
+        },
+    )
+
+    past = client.get(
+        "/api/movements", params={"since": "2020-01-01T00:00:00+00:00"}
+    )
+    assert past.status_code == 200, past.text
+    assert len(past.json()) == 1
+
+    future = client.get(
+        "/api/movements", params={"since": "2999-01-01T00:00:00+00:00"}
+    )
+    assert future.status_code == 200, future.text
+    assert future.json() == []
+
+    garbage = client.get("/api/movements", params={"since": "ayer"})
+    assert garbage.status_code == 422

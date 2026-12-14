@@ -1,0 +1,39 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Storage Manager",
+        "description": "URL de la API y, si la has activado, la API key.",
+        "data": {
+          "url": "URL de la API",
+          "token": "API key (opcional)",
+          "scan_interval": "Intervalo de actualización (segundos)"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "No se puede conectar con la API",
+      "invalid_auth": "La API key no es válida",
+      "unknown": "Error inesperado"
+    },
+    "abort": {
+      "already_configured": "Esta API ya está configurada",
+      "cannot_connect": "No se puede conectar con la API",
+      "invalid_auth": "La API key no es válida"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "storage_boxes": {"name": "Cajas"},
+      "storage_items": {"name": "Artículos"},
+      "storage_movements_today": {"name": "Movimientos hoy"},
+      "storage_last_movement": {"name": "Último movimiento"},
+      "storage_boxes_without_tag": {"name": "Cajas sin NFC"}
+    }
+  },
+  "services": {
+    "add_item": {"name": "Añadir artículo a una caja"},
+    "remove_item": {"name": "Sacar artículo de una caja"},
+    "transfer": {"name": "Traspasar artículo entre cajas"}
+  }
+}
