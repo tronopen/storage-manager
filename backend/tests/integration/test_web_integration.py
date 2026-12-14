@@ -235,3 +235,30 @@ def test_web_users_flow(client):
         follow_redirects=False,
     )
     assert r.status_code == 303
+
+
+def test_setup_and_sso_mark_last_login(client):
+    r = client.post(
+        "/web/setup",
+        data={"username": "admin", "password": "admin-pass-123"},
+        follow_redirects=False,
+    )
+    assert r.status_code == 303
+    with app.database.engine.connect() as conn:
+        assert (
+            conn.execute(
+                text("SELECT last_login_at FROM web_users WHERE username = 'admin'")
+            ).scalar()
+            is not None
+        )
+
+    from app.database import SessionLocal
+    from app.services import user_service
+
+    db = SessionLocal()
+    try:
+        user = user_service.upsert_sso_user(db, "ha-1", "Polo", True)
+        assert user.last_login_at is not None
+        assert user.role == "admin"
+    finally:
+        db.close()
