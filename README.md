@@ -32,7 +32,7 @@ inside them and where each item moved. Designed around one NFC tag per box
 
 The Home Assistant integration lives in its own repository:
 [**tronopen/ha-storage-manager**](https://github.com/tronopen/ha-storage-manager)
-(installable with HACS).
+(installable from the Home Assistant Marketplace, formerly HACS).
 
 ## Quick start
 
