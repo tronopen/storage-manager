@@ -100,12 +100,29 @@ async def _resolve_item(
     )
 
 
-def _resolve_box(coordinator: StorageManagerCoordinator, code: str) -> int:
+async def _resolve_box(session, coordinator, code: str) -> int:
+    """Resuelve el código de caja consultando la API, no la caché del coordinador.
+
+    Así funciona incluso justo después de crear una caja, sin esperar al
+    siguiente refresco periódico.
+    """
     target = code.upper().strip()
-    for box in coordinator.data["boxes"]:
+    async with session.get(
+        f"{coordinator._url}/api/boxes",  # noqa: SLF001
+        params={"include_inactive": "true"},
+        headers=coordinator._headers,  # noqa: SLF001
+        timeout=TIMEOUT,
+    ) as response:
+        if response.status != 200:
+            raise HomeAssistantError(f"No se pudo leer las cajas: HTTP {response.status}")
+        boxes = await response.json()
+
+    for box in boxes:
         if box["code"].upper() == target:
             return box["id"]
-    raise HomeAssistantError(f"No hay ninguna caja con código '{code}'")
+    raise HomeAssistantError(
+        f"No hay ninguna caja con código '{code}'. Créala antes con storage_manager.create_box."
+    )
 
 
 async def _post_movement(
@@ -147,7 +164,7 @@ async def async_setup_services(hass: HomeAssistant) -> None:
         coordinator = _coordinator(hass)
         session = coordinator._session  # noqa: SLF001
         item_id = await _resolve_item(session, coordinator, call.data["item_name"])
-        box_id = _resolve_box(coordinator, call.data["box_code"])
+        box_id = await _resolve_box(session, coordinator, call.data["box_code"])
         await _post_movement(
             session,
             coordinator,
@@ -159,13 +176,13 @@ async def async_setup_services(hass: HomeAssistant) -> None:
                 "source": "HA",
             },
         )
-        await coordinator.async_request_refresh()
+        await coordinator.async_refresh()
 
     async def handle_remove_item(call: ServiceCall) -> None:
         coordinator = _coordinator(hass)
         session = coordinator._session  # noqa: SLF001
         item_id = await _resolve_item(session, coordinator, call.data["item_name"])
-        box_id = _resolve_box(coordinator, call.data["box_code"])
+        box_id = await _resolve_box(session, coordinator, call.data["box_code"])
         await _post_movement(
             session,
             coordinator,
@@ -177,14 +194,14 @@ async def async_setup_services(hass: HomeAssistant) -> None:
                 "source": "HA",
             },
         )
-        await coordinator.async_request_refresh()
+        await coordinator.async_refresh()
 
     async def handle_transfer(call: ServiceCall) -> None:
         coordinator = _coordinator(hass)
         session = coordinator._session  # noqa: SLF001
         item_id = await _resolve_item(session, coordinator, call.data["item_name"])
-        from_box = _resolve_box(coordinator, call.data["box_code"])
-        to_box = _resolve_box(coordinator, call.data["to_box_code"])
+        from_box = await _resolve_box(session, coordinator, call.data["box_code"])
+        to_box = await _resolve_box(session, coordinator, call.data["to_box_code"])
         await _post_movement(
             session,
             coordinator,
@@ -197,13 +214,13 @@ async def async_setup_services(hass: HomeAssistant) -> None:
                 "source": "HA",
             },
         )
-        await coordinator.async_request_refresh()
+        await coordinator.async_refresh()
 
     async def handle_assign_tag(call: ServiceCall) -> None:
         """Asigna (o borra) el tag NFC de una caja ya existente."""
         coordinator = _coordinator(hass)
         session = coordinator._session  # noqa: SLF001
-        box_id = _resolve_box(coordinator, call.data["box_code"])
+        box_id = await _resolve_box(session, coordinator, call.data["box_code"])
         tag = call.data.get("tag_id") or None
 
         async with session.patch(
@@ -220,7 +237,7 @@ async def async_setup_services(hass: HomeAssistant) -> None:
                 raise HomeAssistantError(
                     f"No se pudo asignar el tag: HTTP {response.status}"
                 )
-        await coordinator.async_request_refresh()
+        await coordinator.async_refresh()
 
     async def handle_create_category(call: ServiceCall) -> dict:
         coordinator = _coordinator(hass)
@@ -257,7 +274,7 @@ async def async_setup_services(hass: HomeAssistant) -> None:
                 raise HomeAssistantError("Ese tag NFC ya está asignado a otra caja")
             if response.status != 201:
                 raise HomeAssistantError(f"No se pudo crear la caja: HTTP {response.status}")
-        await coordinator.async_request_refresh()
+        await coordinator.async_refresh()
         return {"code": body["code"], "id": body["id"], "token": body["token"]}
 
     async def handle_create_item(call: ServiceCall) -> dict:
@@ -308,13 +325,13 @@ async def async_setup_services(hass: HomeAssistant) -> None:
                 )
             if response.status != 201:
                 raise HomeAssistantError(f"No se pudo crear el artículo: HTTP {response.status}")
-        await coordinator.async_request_refresh()
+        await coordinator.async_refresh()
         return {"id": body["id"], "name": body["name"], "normalized": body["normalized"]}
 
     async def handle_get_box(call: ServiceCall) -> dict:
         coordinator = _coordinator(hass)
         session = coordinator._session  # noqa: SLF001
-        box_id = _resolve_box(coordinator, call.data["box_code"])
+        box_id = await _resolve_box(session, coordinator, call.data["box_code"])
         async with session.get(
             f"{coordinator._url}/api/boxes/{box_id}/contents",  # noqa: SLF001
             headers=coordinator._headers,  # noqa: SLF001
