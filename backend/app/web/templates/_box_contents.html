@@ -1,11 +1,11 @@
 <div id="box-contents">
-  <p class="muted" style="margin-top:0">
+  <p class="muted mt-0">
     {{ contents.total_units }} unidades en total
   </p>
   {% if err_msg %}<div class="flash error">{{ err_msg }}</div>{% endif %}
   {% if ok_msg %}<div class="flash ok">{{ ok_msg }}</div>{% endif %}
   <div class="card">
-    <h2 style="margin-top:0">Contenido</h2>
+    <h2 class="mt-0">Contenido</h2>
     {% if contents['items'] %}
     <div class="table-wrap">
       <table>
@@ -51,7 +51,7 @@
                     <option value="{{ b.id }}">{{ b.code }}{% if b.description %} — {{ b.description }}{% endif %}</option>
                   {% endfor %}
                 </select>
-                <input type="number" name="quantity" min="1" max="{{ it.quantity }}" value="1" style="width:4.5rem">
+                <input type="number" name="quantity" min="1" max="{{ it.quantity }}" value="1" class="w-qty">
                 <button class="small secondary" type="submit">Mover</button>
               </form>
               {% else %}<span class="muted">—</span>{% endif %}

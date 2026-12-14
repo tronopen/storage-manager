@@ -1,14 +1,14 @@
 {% extends "base.html" %}
 {% block title %}Artículos · Storage Manager{% endblock %}
 {% block content %}
-<div class="actions" style="justify-content: space-between; margin-bottom:.75rem">
-  <h1 style="margin:0">Artículos</h1>
+<div class="actions row-split mb-075">
+  <h1 class="m-0">Artículos</h1>
   <a class="btn" href="/web/items/new">Nuevo artículo</a>
 </div>
 <div class="card">
   <form class="search-row" method="get" action="/web/items">
     <input type="search" name="q" value="{{ q }}" placeholder="Buscar por nombre o alias…">
-    <label style="display:flex;align-items:center;gap:.35rem;margin:0;white-space:nowrap">
+    <label class="inline-row">
       <input type="checkbox" name="include_inactive" value="true" {% if include_inactive %}checked{% endif %}>
       Inactivos
     </label>
@@ -16,7 +16,7 @@
   </form>
 </div>
 {% if items %}
-<div class="card table-wrap" style="padding:0">
+<div class="card table-wrap p-0">
   <table>
     <thead>
       <tr><th>Nombre</th><th>Unidad</th><th>Total</th><th>Estado</th></tr>
@@ -41,14 +41,14 @@
 <div class="card muted">Sin artículos{% if q %} para «{{ q }}»{% endif %}.</div>
 {% endif %}
 
-<div class="card" style="max-width:520px">
-  <h2 style="margin-top:0">Nueva categoría</h2>
+<div class="card narrow-520">
+  <h2 class="mt-0">Nueva categoría</h2>
   <form class="inline" method="post" action="/web/categories">
     <input type="text" name="name" placeholder="Ej. Herramientas" required maxlength="100">
     <button class="secondary" type="submit">Crear categoría</button>
   </form>
   {% if categories %}
-  <p class="muted" style="margin:.6rem 0 0">
+  <p class="muted mt-06">
     Existentes: {% for c in categories %}{{ c.name }}{% if not loop.last %}, {% endif %}{% endfor %}
   </p>
   {% endif %}
