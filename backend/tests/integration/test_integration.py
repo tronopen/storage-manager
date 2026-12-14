@@ -361,3 +361,39 @@ def test_movements_filter_by_since_accepts_iso_datetime(client, helpers):
 
     garbage = client.get("/api/movements", params={"since": "ayer"})
     assert garbage.status_code == 422
+
+
+def test_box_without_tag_can_receive_items_and_get_tag_later(client, helpers):
+    make_category, make_item, make_box, stock = helpers
+    cat = make_category()
+    item = make_item(cat)
+    box = make_box()
+    assert box["nfc_tag"] is None
+
+    # Sin tag se puede operar por código: el servicio no lo necesita
+    add = client.post(
+        "/api/movements",
+        json={
+            "item_id": item,
+            "movement_type": "ADD",
+            "quantity": 2,
+            "destination_box_id": box["id"],
+            "source": "API",
+        },
+    )
+    assert add.status_code == 201
+    assert stock(box["id"], item) == 2
+
+    # El tag se asigna después
+    patched = client.patch(
+        f"/api/boxes/{box['id']}", json={"nfc_tag": "04AABBCCDDEE80"}
+    )
+    assert patched.status_code == 200, patched.text
+    assert patched.json()["nfc_tag"] == "04AABBCCDDEE80"
+
+    # Un mismo tag no puede estar en dos cajas
+    other = make_box("Otra caja")
+    conflict = client.patch(
+        f"/api/boxes/{other['id']}", json={"nfc_tag": "04AABBCCDDEE80"}
+    )
+    assert conflict.status_code == 409

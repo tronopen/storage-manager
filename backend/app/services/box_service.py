@@ -1,5 +1,6 @@
 from sqlalchemy import text
 from sqlalchemy.orm import Session
+from datetime import datetime, timezone
 
 from app.models.box import Box
 from app.schemas.box import BoxCreate, BoxUpdate
@@ -59,6 +60,8 @@ def update_box(db: Session, box: Box, data: BoxUpdate) -> Box:
 
     for field, value in changes.items():
         setattr(box, field, value)
+
+    box.updated_at = datetime.now(timezone.utc)
 
     db.commit()
     db.refresh(box)

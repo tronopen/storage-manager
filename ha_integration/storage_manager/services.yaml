@@ -81,3 +81,21 @@ transfer:
           min: 1
           max: 999
           mode: box
+assign_tag:
+  name: Asignar tag NFC a una caja
+  description: >-
+    Asigna el UID de un tag a una caja existente. Omite tag_id para borrar el
+    tag que tuviera. El tag no es obligatorio: las cajas funcionan sin él.
+  fields:
+    box_code:
+      name: Caja
+      description: Código de la caja, por ejemplo CAJ-001.
+      required: true
+      selector:
+        text:
+    tag_id:
+      name: Tag
+      description: UID del tag tal y como lo reporta tag_scanned.
+      required: false
+      selector:
+        text:

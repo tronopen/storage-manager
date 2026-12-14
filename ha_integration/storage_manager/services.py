@@ -21,6 +21,7 @@ TIMEOUT = aiohttp.ClientTimeout(total=15)
 SERVICE_ADD_ITEM = "add_item"
 SERVICE_REMOVE_ITEM = "remove_item"
 SERVICE_TRANSFER = "transfer"
+SERVICE_ASSIGN_TAG = "assign_tag"
 
 BASE_SCHEMA = {
     vol.Required("item_name"): cv.string,
@@ -30,6 +31,12 @@ BASE_SCHEMA = {
 
 ADD_REMOVE_SCHEMA = vol.Schema(BASE_SCHEMA)
 TRANSFER_SCHEMA = vol.Schema({**BASE_SCHEMA, vol.Required("to_box_code"): cv.string})
+ASSIGN_TAG_SCHEMA = vol.Schema(
+    {
+        vol.Required("box_code"): cv.string,
+        vol.Optional("tag_id"): cv.string,
+    }
+)
 
 
 def _coordinator(hass: HomeAssistant) -> StorageManagerCoordinator:
@@ -170,6 +177,29 @@ async def async_setup_services(hass: HomeAssistant) -> None:
         )
         await coordinator.async_request_refresh()
 
+    async def handle_assign_tag(call: ServiceCall) -> None:
+        """Asigna (o borra) el tag NFC de una caja ya existente."""
+        coordinator = _coordinator(hass)
+        session = coordinator._session  # noqa: SLF001
+        box_id = _resolve_box(coordinator, call.data["box_code"])
+        tag = call.data.get("tag_id") or None
+
+        async with session.patch(
+            f"{coordinator._url}/api/boxes/{box_id}",  # noqa: SLF001
+            json={"nfc_tag": tag},
+            headers=coordinator._headers,  # noqa: SLF001
+            timeout=TIMEOUT,
+        ) as response:
+            if response.status == 409:
+                raise HomeAssistantError(
+                    "Ese tag ya está asignado a otra caja"
+                )
+            if response.status != 200:
+                raise HomeAssistantError(
+                    f"No se pudo asignar el tag: HTTP {response.status}"
+                )
+        await coordinator.async_request_refresh()
+
     hass.services.async_register(
         DOMAIN, SERVICE_ADD_ITEM, handle_add_item, schema=ADD_REMOVE_SCHEMA
     )
@@ -179,9 +209,17 @@ async def async_setup_services(hass: HomeAssistant) -> None:
     hass.services.async_register(
         DOMAIN, SERVICE_TRANSFER, handle_transfer, schema=TRANSFER_SCHEMA
     )
+    hass.services.async_register(
+        DOMAIN, SERVICE_ASSIGN_TAG, handle_assign_tag, schema=ASSIGN_TAG_SCHEMA
+    )
 
 
 async def async_unload_services(hass: HomeAssistant) -> None:
-    for service in (SERVICE_ADD_ITEM, SERVICE_REMOVE_ITEM, SERVICE_TRANSFER):
+    for service in (
+        SERVICE_ADD_ITEM,
+        SERVICE_REMOVE_ITEM,
+        SERVICE_TRANSFER,
+        SERVICE_ASSIGN_TAG,
+    ):
         if hass.services.has_service(DOMAIN, service):
             hass.services.async_remove(DOMAIN, service)
