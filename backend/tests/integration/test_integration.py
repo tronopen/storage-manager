@@ -490,6 +490,55 @@ def test_box_contents_and_by_token(client, helpers):
     assert client.get("/api/boxes/by-token/no-existe").status_code == 404
 
 
+def test_box_by_nfc_tag(client, helpers, monkeypatch):
+    make_category, make_item, _, _ = helpers
+    cat = make_category()
+    item = make_item(cat)
+    tag = "04A1B2C3D4E5F6"
+    created = client.post(
+        "/api/boxes",
+        json={
+            "description": "Caja con etiqueta",
+            "location": "Estantería",
+            "nfc_tag": tag,
+        },
+    )
+    assert created.status_code == 201, created.text
+    box = created.json()
+
+    client.post(
+        "/api/movements",
+        json={
+            "item_id": item,
+            "movement_type": "ADD",
+            "quantity": 2,
+            "destination_box_id": box["id"],
+            "source": "NFC",
+        },
+    )
+
+    response = client.get(f"/api/boxes/by-nfc-tag/{tag}")
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["box"]["id"] == box["id"]
+    assert body["box"]["code"] == box["code"]
+    assert body["box"]["description"] == "Caja con etiqueta"
+    assert body["box"]["location"] == "Estantería"
+    assert body["box"]["nfc_tag"] == tag
+    assert body["total_units"] == 2
+    assert body["items"][0]["item_id"] == item
+    assert body["items"][0]["quantity"] == 2
+
+    unknown = client.get("/api/boxes/by-nfc-tag/NO-EXISTE")
+    assert unknown.status_code == 404
+    assert "NFC tag" in unknown.json()["detail"]
+
+    monkeypatch.setenv("API_TOKEN", "secret123")
+    unauthorized = client.get(f"/api/boxes/by-nfc-tag/{tag}")
+    assert unauthorized.status_code == 401
+    assert unauthorized.json()["detail"] == "Invalid or missing API key."
+
+
 def test_search_by_trigram(client, helpers):
     make_category, _, _, _ = helpers
     cat = make_category()

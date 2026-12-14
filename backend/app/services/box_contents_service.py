@@ -30,3 +30,7 @@ def get_box_by_token(db: Session, token: str) -> Box | None:
     except (ValueError, AttributeError, TypeError):
         return None
     return db.query(Box).filter(Box.token == token_value).first()
+
+
+def get_box_by_nfc_tag(db: Session, nfc_tag: str) -> Box | None:
+    return db.query(Box).filter(Box.nfc_tag == nfc_tag).first()

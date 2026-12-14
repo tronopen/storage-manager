@@ -68,6 +68,7 @@ alembic upgrade head
 | DELETE | `/api/boxes/{id}` | 204 / 404 | **Soft delete**: sets `active=false`, keeps the row. |
 | GET | `/api/boxes/{id}/contents` | 200 / 404 | Box contents with quantities and `total_units`. |
 | GET | `/api/boxes/by-token/{token}` | 200 / 404 | Same, looked up by the UUID `token` (used by Home Assistant). |
+| GET | `/api/boxes/by-nfc-tag/{nfc_tag}` | 200 / 404 | Same, looked up by the exact `nfc_tag`; 404 if no box has that tag. |
 | GET | `/api/categories` | 200 | Categories. |
 | POST | `/api/categories` | 201 / 409 | 409 if the name exists, ignoring case and accents. |
 | GET | `/api/items` | 200 | Search; `?q=` ranks by trigram similarity, `?category_id=`, `?include_inactive=`. |
