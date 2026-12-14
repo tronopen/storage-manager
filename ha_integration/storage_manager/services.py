@@ -33,10 +33,11 @@ TRANSFER_SCHEMA = vol.Schema({**BASE_SCHEMA, vol.Required("to_box_code"): cv.str
 
 
 def _coordinator(hass: HomeAssistant) -> StorageManagerCoordinator:
-    entries = hass.data.get(DOMAIN, {})
-    if not entries:
-        raise HomeAssistantError("Storage Manager no está configurado")
-    return next(iter(entries.values()))
+    for entry in hass.config_entries.async_entries(DOMAIN):
+        coordinator = getattr(entry, "runtime_data", None)
+        if coordinator is not None:
+            return coordinator
+    raise HomeAssistantError("Storage Manager no está configurado")
 
 
 async def _resolve_item(
@@ -93,6 +94,11 @@ async def _post_movement(
         if response.status == 409:
             detail = body.get("detail")
             if isinstance(detail, dict):
+                if detail.get("message") == "Insufficient stock in source box.":
+                    raise HomeAssistantError(
+                        "No hay suficientes unidades en esa caja "
+                        f"(disponibles: {detail.get('available_quantity', '?')})"
+                    )
                 raise HomeAssistantError(
                     f"{detail.get('message', 'Conflicto')} "
                     f"(disponible: {detail.get('available_quantity', '?')})"

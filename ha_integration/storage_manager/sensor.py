@@ -7,6 +7,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
+from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN
 from .coordinator import StorageManagerCoordinator
@@ -17,7 +18,7 @@ async def async_setup_entry(
     entry: ConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    coordinator: StorageManagerCoordinator = hass.data[DOMAIN][entry.entry_id]
+    coordinator: StorageManagerCoordinator = entry.runtime_data
     async_add_entities(
         [
             StorageBoxesSensor(coordinator, entry),
@@ -114,7 +115,9 @@ class StorageLastMovementSensor(StorageManagerSensor):
     @property
     def native_value(self):
         movement = self.coordinator.data["last_movement"]
-        return movement.get("created_at") if movement else None
+        if not movement:
+            return None
+        return dt_util.parse_datetime(movement.get("created_at") or "")
 
     @property
     def extra_state_attributes(self) -> dict:

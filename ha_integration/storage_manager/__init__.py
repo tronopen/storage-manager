@@ -52,6 +52,10 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     if DOMAIN not in config:
         return True
 
+    # Si ya existe la entrada (por ejemplo, tras un reinicio), no crear otra.
+    if hass.config_entries.async_entries(DOMAIN):
+        return True
+
     hass.async_create_task(
         hass.config_entries.flow.async_init(
             DOMAIN,
@@ -77,11 +81,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     await coordinator.async_config_entry_first_refresh()
 
-    hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
+    entry.runtime_data = coordinator
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
-    if hass.services.has_service(DOMAIN, "add_item") is False:
+    if not hass.services.has_service(DOMAIN, "add_item"):
         await async_setup_services(hass)
 
     return True
@@ -91,8 +95,11 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Baja de la entrada."""
     unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unloaded:
-        hass.data[DOMAIN].pop(entry.entry_id, None)
-        if not hass.data[DOMAIN]:
-            hass.data.pop(DOMAIN, None)
+        entry.runtime_data = None
+        if not [
+            other
+            for other in hass.config_entries.async_entries(DOMAIN)
+            if other is not entry
+        ]:
             await async_unload_services(hass)
     return unloaded
