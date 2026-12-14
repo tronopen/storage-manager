@@ -1,7 +1,8 @@
 # Storage Manager
 
-API para inventariar las cajas del trastero: qué cajas existen, qué contienen y
-dónde se han movido. Diseñado para etiquetas NFC por caja (aún no implementado).
+Self-hosted API to keep track of household boxes: which boxes exist, what is
+inside them and where each item moved. Designed around one NFC tag per box
+(optional) and a Home Assistant integration as the daily interface.
 
 ## Stack
 
@@ -9,40 +10,46 @@ dónde se han movido. Diseñado para etiquetas NFC por caja (aún no implementad
 - PostgreSQL 17 (`postgres:17-alpine`)
 - Docker Compose
 
-## Estructura
+## Repository layout
 
 ```text
 .
 ├── backend/
 │   ├── app/
-│   │   ├── main.py          # aplicación FastAPI y registro de routers
-│   │   ├── database.py      # engine, sesión y Base de SQLAlchemy
+│   │   ├── main.py          # FastAPI app and router registration
+│   │   ├── database.py      # engine, session and SQLAlchemy Base
 │   │   ├── models/          # box, item, category, movement, box_inventory
-│   │   ├── schemas/         # modelos Pydantic de entrada/salida
-│   │   ├── routers/         # endpoints HTTP
-│   │   └── services/        # lógica de acceso a datos
-│   ├── migrations/          # migraciones Alembic
+│   │   ├── schemas/         # Pydantic request/response models
+│   │   ├── routers/         # HTTP endpoints
+│   │   └── services/        # data access logic
+│   ├── migrations/          # Alembic migrations
 │   ├── tests/               # pytest
 │   ├── Dockerfile
 │   └── requirements.txt
-├── frontend/                # pendiente, sin implementar
 ├── compose.yaml
 └── .env.example
 ```
 
-## Puesta en marcha
+The Home Assistant integration lives in its own repository:
+[**tronopen/ha-storage-manager**](https://github.com/tronopen/ha-storage-manager)
+(installable with HACS).
+
+## Quick start
+
+The API can run on any machine with Docker, including the same host as Home
+Assistant (it listens on port 8000 and is not exposed publicly by default).
 
 ```bash
 cp .env.example .env
-# editar .env y fijar POSTGRES_PASSWORD
+# edit .env and set POSTGRES_PASSWORD (and API_TOKEN to require X-API-Key)
 docker compose up -d --build
 docker compose ps
 ```
 
-La API queda en `http://<host>:8000` y su documentación en `/docs`.
+The API is served at `http://<host>:8000` and its docs at `/docs`.
 
-Migraciones (dentro del contenedor de la API o en un entorno con las
-dependencias instaladas):
+Migrations (inside the API container or in an environment with the
+dependencies installed):
 
 ```bash
 alembic upgrade head
@@ -50,38 +57,37 @@ alembic upgrade head
 
 ## Endpoints
 
-| Método | Ruta | Respuesta | Notas |
+| Method | Path | Response | Notes |
 |---|---|---|---|
-| GET | `/` | 200 | Nombre y versión de la aplicación. |
-| GET | `/health` | 200 / 503 | `SELECT 1` contra la BD; 503 si falla. |
-| POST | `/api/boxes` | 201 / 409 | Crea una caja. 409 si el `nfc_tag` o el código ya existen. |
-| GET | `/api/boxes` | 200 | Lista; `?include_inactive=true` incluye las dadas de baja. |
-| GET | `/api/boxes/{id}` | 200 / 404 | Detalle. |
-| PATCH | `/api/boxes/{id}` | 200 / 404 / 409 | Actualización parcial; 409 si el `nfc_tag` ya está asignado. |
-| DELETE | `/api/boxes/{id}` | 204 / 404 | **Baja lógica**: marca `active=false`, no borra la fila. |
-| GET | `/api/boxes/{id}/contents` | 200 / 404 | Contenido de la caja con cantidades y `total_units`. |
-| GET | `/api/boxes/by-token/{token}` | 200 / 404 | Igual, buscando por el UUID `token` (uso desde Home Assistant). |
-| GET | `/api/categories` | 200 | Lista de categorías. |
-| POST | `/api/categories` | 201 / 409 | 409 si el nombre ya existe, sin distinguir mayúsculas ni acentos. |
-| GET | `/api/items` | 200 | Lista y busca; `?q=` ordena por similitud trigram, `?category_id=`, `?include_inactive=`. |
-| POST | `/api/items` | 201 / 409 | Normaliza el nombre; 409 con el `id` del existente si ya hay uno igual. |
-| GET | `/api/items/{id}` | 200 / 404 | Detalle con `total_quantity`, cajas donde está y alias. |
-| PATCH | `/api/items/{id}` | 200 / 404 / 409 | Recalcula `normalized` si cambia el nombre. |
-| POST | `/api/items/{id}/aliases` | 201 / 409 | Añade un sinónimo ("pen" → Pendrive USB). |
-| POST | `/api/movements` | 201 / 404 / 409 / 422 / 501 | `ADD`, `REMOVE` y `TRANSFER`; `ADJUST` devuelve 501. |
-| GET | `/api/movements` | 200 | Filtros `item_id`, `box_id`, `since`; paginación `limit`/`offset`. |
+| GET | `/` | 200 | App name and version. |
+| GET | `/health` | 200 / 503 | `SELECT 1` against the DB; 503 on failure. Never requires the API key. |
+| POST | `/api/boxes` | 201 / 409 | Creates a box. 409 if `nfc_tag` or `code` already exist. |
+| GET | `/api/boxes` | 200 | List; `?include_inactive=true` includes soft-deleted boxes. |
+| GET | `/api/boxes/{id}` | 200 / 404 | Detail. |
+| PATCH | `/api/boxes/{id}` | 200 / 404 / 409 | Partial update; 409 if the `nfc_tag` belongs to another box. |
+| DELETE | `/api/boxes/{id}` | 204 / 404 | **Soft delete**: sets `active=false`, keeps the row. |
+| GET | `/api/boxes/{id}/contents` | 200 / 404 | Box contents with quantities and `total_units`. |
+| GET | `/api/boxes/by-token/{token}` | 200 / 404 | Same, looked up by the UUID `token` (used by Home Assistant). |
+| GET | `/api/categories` | 200 | Categories. |
+| POST | `/api/categories` | 201 / 409 | 409 if the name exists, ignoring case and accents. |
+| GET | `/api/items` | 200 | Search; `?q=` ranks by trigram similarity, `?category_id=`, `?include_inactive=`. |
+| POST | `/api/items` | 201 / 409 | Normalises the name; 409 with the existing `id` on duplicates. |
+| GET | `/api/items/{id}` | 200 / 404 | Detail with `total_quantity`, boxes holding it and aliases. |
+| PATCH | `/api/items/{id}` | 200 / 404 / 409 | Recomputes `normalized` when the name changes. |
+| POST | `/api/items/{id}/aliases` | 201 / 409 | Adds a synonym ("pen" → USB stick). |
+| POST | `/api/movements` | 201 / 404 / 409 / 422 / 501 | `ADD`, `REMOVE` and `TRANSFER`; `ADJUST` returns 501. |
+| GET | `/api/movements` | 200 | Filters `item_id`, `box_id`, `since`; pagination `limit`/`offset`. |
 
-El código de caja se genera automáticamente con el patrón `CAJ-NNN` a partir de
-la secuencia de PostgreSQL.
+Box codes are generated as `CAJ-NNN` from a PostgreSQL sequence.
 
 ## Tests
 
-Suite completa (unitarios + integración contra PostgreSQL real). La integración
-solo se ejecuta si `POSTGRES_DB` termina en `_test`, y crea el esquema con
-`alembic upgrade head`:
+Full suite (unit tests plus integration tests against a real PostgreSQL). The
+integration tests only run when `POSTGRES_DB` ends in `_test`; they build the
+schema with `alembic upgrade head`:
 
 ```bash
-# Base de datos desechable
+# throwaway database
 docker exec storage-manager-db createdb -U storage storage_manager_test
 
 docker cp backend storage-manager-api:/tmp/bt
@@ -91,25 +97,30 @@ docker exec -e POSTGRES_DB=storage_manager_test -w /tmp/bt \
 docker exec storage-manager-db dropdb -U storage storage_manager_test
 ```
 
-Resultado actual: **26 passed**.
+The integration tests check invariants that mocks cannot see: insufficient
+stock returns 409 without touching the inventory, removing exactly what is left
+deletes the row, a `TRANSFER` moves units between boxes and a failed movement
+leaves no orphan records.
 
-Los tests de integración comprueban los invariantes que los mocks no pueden
-ver: stock insuficiente devuelve 409 sin tocar el inventario, sacar exactamente
-lo que queda elimina la fila, un TRANSFER mueve unidades entre cajas y un
-movimiento fallido no deja apuntes huérfanos.
+## Security notes
 
-## Seguridad
+- `.env` (with `POSTGRES_PASSWORD` and `API_TOKEN`) is listed in `.gitignore`
+  and should stay `600`. It has never been committed; `.env.example` only
+  contains `CHANGE_ME`.
+- PostgreSQL does not publish ports to the host: it is only reachable from the
+  internal network `storage-manager-internal`.
+- Set `API_TOKEN` to require an `X-API-Key` header on everything except
+  `/health` and `/openapi.json`. Leave it empty for a trusted local network
+  without authentication.
+- The Postgres volume `data/postgres` belongs to UID 70 (`postgres` inside the
+  container). Do not change its owner or permissions.
 
-- `.env` (con `POSTGRES_PASSWORD`) está en `.gitignore` y debe quedarse en `600`.
-  Nunca se ha versionado; `.env.example` solo contiene `CHANGE_ME`.
-- PostgreSQL no publica puertos al host: solo es accesible desde la red interna
-  `storage-manager-internal`.
-- El volumen `data/postgres` pertenece al UID 70 (postgres del contenedor). No
-  cambiar propietario ni permisos.
-- En el LXC, `git` usa una deploy key de solo lectura. El `push` se hace desde
-  el host de administración.
+## Workflow
 
-## Flujo de trabajo
+- Default branch: `main`.
+- Changes go through `feature/*` branches and a reviewed pull request.
 
-- Rama por defecto: `main`.
-- Cambios vía rama `feature/*` y Pull Request revisado antes del merge.
+## License
+
+[PolyForm Noncommercial License 1.0.0](LICENSE) — free to use, modify and share
+for any noncommercial purpose.
