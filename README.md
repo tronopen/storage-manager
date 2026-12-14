@@ -122,6 +122,5 @@ leaves no orphan records.
 
 ## License
 
-[Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International](LICENSE)
-— free to use, modify and share for any noncommercial purpose, keeping the
-same license on derivative works.
+[GNU General Public License v3.0](LICENSE) — free to use, modify and share.
+Derivative works must be distributed under the same license.
