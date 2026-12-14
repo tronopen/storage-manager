@@ -454,3 +454,20 @@ def test_delta_without_htmx_redirects(client, monkeypatch):
 
     assert response.status_code == 303
     assert response.headers["location"] == "/web/boxes/1"
+
+
+def test_css_external_and_no_inline_styles(client, monkeypatch):
+    _box_context(monkeypatch, quantity=2)
+
+    page = client.get("/web/boxes/1")
+    assert page.status_code == 200
+    html = page.text
+    assert '<link rel="stylesheet" href="/web/static/app.css">' in html
+    assert "<style" not in html
+    assert ' style="' not in html
+
+    css = client.get("/web/static/app.css")
+    assert css.status_code == 200
+    assert "text/css" in css.headers["content-type"]
+    assert ".qty-ctl" in css.text
+    assert ".row-split" in css.text

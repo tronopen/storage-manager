@@ -2,7 +2,7 @@
 {% block title %}Nuevo artículo · Storage Manager{% endblock %}
 {% block content %}
 <h1>Nuevo artículo</h1>
-<div class="card" style="max-width:580px">
+<div class="card narrow-580">
   {% if categories %}
   <form class="stack" method="post" action="/web/items/new">
     <div class="field">
@@ -13,7 +13,7 @@
       <label for="description">Descripción (opcional)</label>
       <textarea id="description" name="description" rows="2" maxlength="2000">{{ values.get('description', '') }}</textarea>
     </div>
-    <div class="grid two" style="gap:.75rem">
+    <div class="grid two gap-075">
       <div class="field">
         <label for="category_id">Categoría</label>
         <select id="category_id" name="category_id" required>

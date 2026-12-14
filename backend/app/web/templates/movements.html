@@ -22,14 +22,14 @@
         {% endfor %}
       </select>
     </div>
-    <div style="align-self:flex-end">
+    <div class="self-end">
       <button type="submit">Filtrar</button>
       <a class="btn secondary" href="/web/movements">Limpiar</a>
     </div>
   </form>
 </div>
 {% if rows %}
-<div class="card table-wrap" style="padding:0">
+<div class="card table-wrap p-0">
   <table>
     <thead>
       <tr><th>Fecha</th><th>Tipo</th><th>Artículo</th><th>Cant.</th><th>Origen</th><th>Destino</th><th>Notas</th></tr>
@@ -38,7 +38,7 @@
       {% for row in rows %}
       {% set m = row.movement %}
       <tr>
-        <td class="muted" style="white-space:nowrap">{{ m.created_at.strftime('%Y-%m-%d %H:%M') }}</td>
+        <td class="muted nowrap">{{ m.created_at.strftime('%Y-%m-%d %H:%M') }}</td>
         <td><span class="badge type">{{ m.movement_type }}</span></td>
         <td><a href="/web/items/{{ m.item_id }}">{{ row.item_name }}</a></td>
         <td>{{ m.quantity }}</td>

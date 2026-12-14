@@ -1,11 +1,11 @@
 {% extends "base.html" %}
 {% block title %}{{ item.name }} · Storage Manager{% endblock %}
 {% block content %}
-<div class="actions" style="justify-content: space-between; margin-bottom:.5rem">
-  <h1 style="margin:0">{{ item.name }} {% if not item.active %}<span class="badge inactive">Inactivo</span>{% endif %}</h1>
+<div class="actions row-split mb-05">
+  <h1 class="m-0">{{ item.name }} {% if not item.active %}<span class="badge inactive">Inactivo</span>{% endif %}</h1>
   <a class="btn secondary" href="/web/items">Volver</a>
 </div>
-<p class="muted" style="margin-top:0">
+<p class="muted mt-0">
   Categoría: {{ category_name or item.category_id }} · Unidad: {{ item.unit }} ·
   Total: {{ item.total_quantity }} {{ item.unit }}
   {% if item.description %} · {{ item.description }}{% endif %}
@@ -14,7 +14,7 @@
 {% if similar_items %}
 <div class="flash warn">
   <strong>Hay artículos parecidos.</strong> Puedes usar uno existente en lugar de este:
-  <ul class="plain" style="margin-top:.5rem">
+  <ul class="plain mt-05">
     {% for s in similar_items %}
     <li>
       <span>
@@ -36,7 +36,7 @@
 
 <div class="detail-grid">
   <div class="card">
-    <h2 style="margin-top:0">Cajas</h2>
+    <h2 class="mt-0">Cajas</h2>
     {% if item.boxes %}
     <ul class="box-list">
       {% for b in item.boxes %}
@@ -52,13 +52,13 @@
     {% else %}
     <p class="muted">Sin stock en ninguna caja.</p>
     {% endif %}
-    <p style="margin-top:.75rem"><a href="/web/movements?item_id={{ item.id }}">Ver movimientos</a></p>
+    <p class="mt-075"><a href="/web/movements?item_id={{ item.id }}">Ver movimientos</a></p>
   </div>
 
   <div class="card">
-    <h2 style="margin-top:0">Alias</h2>
+    <h2 class="mt-0">Alias</h2>
     {% if item.aliases %}
-    <ul class="plain" style="margin-bottom:.75rem">
+    <ul class="plain mb-075">
       {% for a in item.aliases %}<li><span class="badge">{{ a }}</span></li>{% endfor %}
     </ul>
     {% else %}
@@ -72,7 +72,7 @@
 </div>
 
 <div class="card">
-  <h2 style="margin-top:0">Fusionar duplicado en otro artículo</h2>
+  <h2 class="mt-0">Fusionar duplicado en otro artículo</h2>
   <p class="muted">Este artículo quedará inactivo y su stock, movimientos y alias pasarán al destino.</p>
   {% if other_items %}
   <form class="inline" method="post" action="/web/items/{{ item.id }}/merge"
@@ -89,8 +89,8 @@
   <p class="muted">No hay otro artículo destino.</p>
   {% endif %}
   {% if item.active %}
-  <form method="post" action="/web/items/{{ item.id }}/delete" style="margin-top:1rem"
-        onsubmit="return confirm('¿Dar de baja {{ item.name }}?');">
+  <form method="post" action="/web/items/{{ item.id }}/delete"
+        onsubmit="return confirm('¿Dar de baja {{ item.name }}?');" class="mt-1">
     <button class="danger" type="submit">Dar de baja (borrado lógico)</button>
   </form>
   {% endif %}

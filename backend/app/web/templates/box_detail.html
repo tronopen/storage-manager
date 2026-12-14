@@ -1,14 +1,14 @@
 {% extends "base.html" %}
 {% block title %}{{ box.code }} · Storage Manager{% endblock %}
 {% block content %}
-<div class="actions" style="justify-content: space-between; margin-bottom:.5rem">
-  <h1 style="margin:0">{{ box.code }} {% if not box.active %}<span class="badge inactive">Inactiva</span>{% endif %}</h1>
+<div class="actions row-split mb-05">
+  <h1 class="m-0">{{ box.code }} {% if not box.active %}<span class="badge inactive">Inactiva</span>{% endif %}</h1>
   <div class="actions">
     <a class="btn secondary" href="/web/movements?box_id={{ box.id }}">Movimientos</a>
     <a class="btn secondary" href="/web/boxes">Volver</a>
   </div>
 </div>
-<p class="muted" style="margin-top:0">
+<p class="muted mt-0">
   {{ box.description or 'Sin descripción' }} · {{ box.location or 'Sin ubicación' }}
   {% if box.nfc_tag %} · NFC: {{ box.nfc_tag }}{% endif %}
 </p>
@@ -17,7 +17,7 @@
 
 <div class="grid two">
   <div class="card">
-    <h2 style="margin-top:0">Añadir artículo existente</h2>
+    <h2 class="mt-0">Añadir artículo existente</h2>
     <form class="stack" method="post" action="/web/boxes/{{ box.id }}/add">
       <div class="field">
         <label for="item_name">Artículo (nombre o alias)</label>
@@ -35,7 +35,7 @@
   </div>
 
   <div class="card">
-    <h2 style="margin-top:0">Crear artículo y añadir</h2>
+    <h2 class="mt-0">Crear artículo y añadir</h2>
     {% if categories %}
     <form class="stack" method="post" action="/web/boxes/{{ box.id }}/create-item">
       <div class="field">
@@ -48,7 +48,7 @@
           {% for c in categories %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
         </select>
       </div>
-      <div class="grid two" style="gap:.5rem">
+      <div class="grid two gap-05">
         <div class="field">
           <label for="new-unit">Unidad</label>
           <input id="new-unit" type="text" name="unit" value="ud" maxlength="20">
@@ -67,7 +67,7 @@
 </div>
 
 <div class="card">
-  <h2 style="margin-top:0">Editar caja</h2>
+  <h2 class="mt-0">Editar caja</h2>
   <form class="stack" method="post" action="/web/boxes/{{ box.id }}/edit">
     <div class="grid two">
       <div class="field">
@@ -92,8 +92,8 @@
     </div>
   </form>
   {% if box.active %}
-  <form method="post" action="/web/boxes/{{ box.id }}/delete" style="margin-top:1rem"
-        onsubmit="return confirm('¿Dar de baja la caja {{ box.code }}?');">
+  <form method="post" action="/web/boxes/{{ box.id }}/delete"
+        onsubmit="return confirm('¿Dar de baja la caja {{ box.code }}?');" class="mt-1">
     <button class="danger" type="submit">Dar de baja (borrado lógico)</button>
   </form>
   {% endif %}
