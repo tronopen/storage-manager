@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% block title %}{{ item.name }} · Storage Manager{% endblock %}
+{% block content %}
+<div class="actions" style="justify-content: space-between; margin-bottom:.5rem">
+  <h1 style="margin:0">{{ item.name }} {% if not item.active %}<span class="badge inactive">Inactivo</span>{% endif %}</h1>
+  <a class="btn secondary" href="/web/items">Volver</a>
+</div>
+<p class="muted" style="margin-top:0">
+  Categoría: {{ category_name or item.category_id }} · Unidad: {{ item.unit }} ·
+  Total: {{ item.total_quantity }} {{ item.unit }}
+  {% if item.description %} · {{ item.description }}{% endif %}
+</p>
+
+{% if similar_items %}
+<div class="flash warn">
+  <strong>Hay artículos parecidos.</strong> Puedes usar uno existente en lugar de este:
+  <ul class="plain" style="margin-top:.5rem">
+    {% for s in similar_items %}
+    <li>
+      <span>
+        <a href="/web/items/{{ s.id }}"><strong>{{ s.name }}</strong></a>
+        <span class="muted">(similitud {{ "%.0f"|format(s.similarity * 100) }}%)</span>
+      </span>
+      <span class="actions">
+        <form class="inline" method="post" action="/web/items/{{ item.id }}/merge">
+          <input type="hidden" name="into_item_id" value="{{ s.id }}">
+          <button class="small" type="submit">Usar el existente</button>
+        </form>
+        <a class="btn secondary small" href="/web/items/{{ s.id }}">Ver</a>
+      </span>
+    </li>
+    {% endfor %}
+  </ul>
+</div>
+{% endif %}
+
+<div class="detail-grid">
+  <div class="card">
+    <h2 style="margin-top:0">Cajas</h2>
+    {% if item.boxes %}
+    <ul class="box-list">
+      {% for b in item.boxes %}
+      <li>
+        <span>
+          <a href="/web/boxes/{{ b.box_id }}"><strong>{{ b.code }}</strong></a>
+          {% if b.description %}<span class="muted">— {{ b.description }}</span>{% endif %}
+        </span>
+        <strong>{{ b.quantity }} {{ item.unit }}</strong>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="muted">Sin stock en ninguna caja.</p>
+    {% endif %}
+    <p style="margin-top:.75rem"><a href="/web/movements?item_id={{ item.id }}">Ver movimientos</a></p>
+  </div>
+
+  <div class="card">
+    <h2 style="margin-top:0">Alias</h2>
+    {% if item.aliases %}
+    <ul class="plain" style="margin-bottom:.75rem">
+      {% for a in item.aliases %}<li><span class="badge">{{ a }}</span></li>{% endfor %}
+    </ul>
+    {% else %}
+    <p class="muted">Sin alias.</p>
+    {% endif %}
+    <form class="inline" method="post" action="/web/items/{{ item.id }}/aliases">
+      <input type="text" name="alias" placeholder="Nuevo alias" required maxlength="200">
+      <button class="small" type="submit">Añadir alias</button>
+    </form>
+  </div>
+</div>
+
+<div class="card">
+  <h2 style="margin-top:0">Fusionar duplicado en otro artículo</h2>
+  <p class="muted">Este artículo quedará inactivo y su stock, movimientos y alias pasarán al destino.</p>
+  {% if other_items %}
+  <form class="inline" method="post" action="/web/items/{{ item.id }}/merge"
+        onsubmit="return confirm('¿Fusionar {{ item.name }} en el artículo elegido?');">
+    <select name="into_item_id" required>
+      <option value="">Elige destino…</option>
+      {% for it in other_items %}
+        <option value="{{ it.id }}">{{ it.name }}</option>
+      {% endfor %}
+    </select>
+    <button class="secondary" type="submit">Fusionar</button>
+  </form>
+  {% else %}
+  <p class="muted">No hay otro artículo destino.</p>
+  {% endif %}
+  {% if item.active %}
+  <form method="post" action="/web/items/{{ item.id }}/delete" style="margin-top:1rem"
+        onsubmit="return confirm('¿Dar de baja {{ item.name }}?');">
+    <button class="danger" type="submit">Dar de baja (borrado lógico)</button>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

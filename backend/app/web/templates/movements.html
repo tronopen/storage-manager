@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}Movimientos · Storage Manager{% endblock %}
+{% block content %}
+<h1>Movimientos</h1>
+<div class="card">
+  <form class="inline" method="get" action="/web/movements">
+    <div>
+      <label for="f-box">Caja</label>
+      <select id="f-box" name="box_id">
+        <option value="">Todas</option>
+        {% for b in boxes %}
+          <option value="{{ b.id }}" {% if box_filter == b.id|string %}selected{% endif %}>{{ b.code }}{% if b.description %} — {{ b.description }}{% endif %}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div>
+      <label for="f-item">Artículo</label>
+      <select id="f-item" name="item_id">
+        <option value="">Todos</option>
+        {% for it in items %}
+          <option value="{{ it.id }}" {% if item_filter == it.id|string %}selected{% endif %}>{{ it.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div style="align-self:flex-end">
+      <button type="submit">Filtrar</button>
+      <a class="btn secondary" href="/web/movements">Limpiar</a>
+    </div>
+  </form>
+</div>
+{% if rows %}
+<div class="card table-wrap" style="padding:0">
+  <table>
+    <thead>
+      <tr><th>Fecha</th><th>Tipo</th><th>Artículo</th><th>Cant.</th><th>Origen</th><th>Destino</th><th>Notas</th></tr>
+    </thead>
+    <tbody>
+      {% for row in rows %}
+      {% set m = row.movement %}
+      <tr>
+        <td class="muted" style="white-space:nowrap">{{ m.created_at.strftime('%Y-%m-%d %H:%M') }}</td>
+        <td><span class="badge type">{{ m.movement_type }}</span></td>
+        <td><a href="/web/items/{{ m.item_id }}">{{ row.item_name }}</a></td>
+        <td>{{ m.quantity }}</td>
+        <td>{{ row.source_code or '—' }}</td>
+        <td>{{ row.dest_code or '—' }}</td>
+        <td class="muted">{{ m.notes or '' }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+<p class="muted">Mostrando {{ rows|length }} de {{ total }} movimientos (últimos 50).</p>
+{% else %}
+<div class="card muted">Sin movimientos.</div>
+{% endif %}
+{% endblock %}

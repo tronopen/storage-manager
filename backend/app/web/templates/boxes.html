@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Cajas · Storage Manager{% endblock %}
+{% block content %}
+<div class="actions" style="justify-content: space-between; margin-bottom:.75rem">
+  <h1 style="margin:0">Cajas</h1>
+  <a class="btn" href="/web/boxes/new">Nueva caja</a>
+</div>
+{% if boxes %}
+<div class="card table-wrap" style="padding:0">
+  <table>
+    <thead>
+      <tr>
+        <th>Código</th>
+        <th>Descripción</th>
+        <th>Ubicación</th>
+        <th>Artículos</th>
+        <th>Unidades</th>
+        <th>NFC tag</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in boxes %}
+      <tr>
+        <td><a href="/web/boxes/{{ row.box.id }}"><strong>{{ row.box.code }}</strong></a></td>
+        <td>{{ row.box.description or '—' }}</td>
+        <td>{{ row.box.location or '—' }}</td>
+        <td>{{ row.n_items }}</td>
+        <td>{{ row.total_units }}</td>
+        <td>{{ row.box.nfc_tag or '—' }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<div class="card muted">No hay cajas activas. <a href="/web/boxes/new">Crear la primera</a>.</div>
+{% endif %}
+{% endblock %}

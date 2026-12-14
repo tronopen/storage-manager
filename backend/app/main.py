@@ -1,14 +1,20 @@
+from pathlib import Path
 import os
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, status
+from fastapi.responses import RedirectResponse
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 from sqlalchemy.orm import Session
+from urllib.parse import quote
 
 from app.database import get_db
 from app.routers import boxes as boxes_router
 from app.routers import categories as categories_router
 from app.routers import items as items_router
 from app.routers import movements as movements_router
+from app.web import router as web_router
+from app.web.auth import WebAuthRequired
 
 # Rutas que no exigen API key: healthcheck del contenedor y documentación.
 PUBLIC_PATHS = {
@@ -31,7 +37,11 @@ def verify_api_key(
     local ni los healthchecks.
     """
     expected = os.environ.get("API_TOKEN")
-    if not expected or request.url.path in PUBLIC_PATHS:
+    path = request.url.path
+    if not expected or path in PUBLIC_PATHS:
+        return
+    # La web (/web) usa su propio login por cookie de sesión.
+    if path == "/web" or path.startswith("/web/"):
         return
     if x_api_key != expected:
         raise HTTPException(
@@ -51,6 +61,18 @@ app.include_router(boxes_router.router)
 app.include_router(categories_router.router)
 app.include_router(items_router.router)
 app.include_router(movements_router.router)
+
+# Web de administración (Jinja2 + HTMX) en /web.
+app.include_router(web_router.public_router, prefix="/web", tags=["Web"])
+app.include_router(web_router.protected_router, prefix="/web", tags=["Web"])
+_web_static = Path(__file__).resolve().parent / "web" / "static"
+app.mount("/web/static", StaticFiles(directory=str(_web_static)), name="web-static")
+
+
+@app.exception_handler(WebAuthRequired)
+async def _web_auth_redirect(request: Request, exc: WebAuthRequired):
+    target = "/web/login?next=" + quote(exc.next_path, safe="/?=&")
+    return RedirectResponse(target, status_code=302)
 
 
 @app.get("/")

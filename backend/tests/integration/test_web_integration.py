@@ -1,0 +1,151 @@
+"""Flujo completo de la web /web contra PostgreSQL real (solo *_test)."""
+
+import os
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import text
+
+import app.database
+from app.main import app as fastapi_app
+
+TABLES = "movements, box_inventory, item_alias, items, categories, boxes"
+
+pytestmark = pytest.mark.skipif(
+    not os.environ.get("POSTGRES_DB", "").endswith("_test"),
+    reason="solo se ejecuta sobre una base de datos de test (POSTGRES_DB=*_test)",
+)
+
+
+@pytest.fixture(autouse=True)
+def clean_db():
+    with app.database.engine.begin() as conn:
+        conn.execute(text(f"TRUNCATE TABLE {TABLES} RESTART IDENTITY CASCADE"))
+
+
+@pytest.fixture
+def client():
+    return TestClient(fastapi_app)
+
+
+def test_web_full_flow(client):
+    # Crear categoría y caja desde la web
+    r = client.post("/web/categories", data={"name": "Herramientas"}, follow_redirects=False)
+    assert r.status_code == 303
+
+    r = client.post(
+        "/web/boxes/new",
+        data={"description": "Material de red", "location": "Trastero", "nfc_tag": "NFC-9"},
+        follow_redirects=False,
+    )
+    assert r.status_code == 303
+    box_id = int(r.headers["location"].split("/web/boxes/")[1].split("?")[0])
+
+    # Formulario de alta de artículo disponible
+    assert client.get("/web/items/new").status_code == 200
+
+    r = client.post(
+        "/web/items/new",
+        data={
+            "name": "Pendrive USB",
+            "description": "8 GB",
+            "category_id": "1",
+            "unit": "ud",
+            "aliases": "",
+        },
+    )
+    assert r.status_code == 200
+    assert "Pendrive USB" in r.text
+    item_id = client.get("/api/items?q=pendrive").json()[0]["id"]
+
+    # Quick add de artículo existente por nombre
+    r = client.post(
+        f"/web/boxes/{box_id}/add",
+        data={"item_name": "Pendrive USB", "quantity": "3"},
+        follow_redirects=False,
+    )
+    assert r.status_code == 303
+
+    detail = client.get(f"/web/boxes/{box_id}")
+    assert detail.status_code == 200
+    assert "Pendrive USB" in detail.text
+    assert "3 ud" in detail.text
+
+    # Buscador: caja y cantidad
+    search = client.get("/web?q=pendrive")
+    assert search.status_code == 200
+    assert "CAJ-001" in search.text
+    assert "3 ud" in search.text
+
+    # Listado y detalle de artículos
+    assert "Pendrive USB" in client.get("/web/items").text
+    item_page = client.get(f"/web/items/{item_id}")
+    assert item_page.status_code == 200
+    assert "CAJ-001" in item_page.text
+
+    # Alias
+    r = client.post(
+        f"/web/items/{item_id}/aliases",
+        data={"alias": "pincho"},
+        follow_redirects=False,
+    )
+    assert r.status_code == 303
+    assert "pincho" in client.get(f"/web/items/{item_id}").text
+
+    # Editar caja
+    r = client.post(
+        f"/web/boxes/{box_id}/edit",
+        data={
+            "description": "Red",
+            "location": "Garaje",
+            "nfc_tag": "NFC-9",
+            "capacity_note": "",
+        },
+        follow_redirects=False,
+    )
+    assert r.status_code == 303
+    assert "Garaje" in client.get(f"/web/boxes/{box_id}").text
+
+    # Quitar cantidad
+    r = client.post(
+        f"/web/boxes/{box_id}/remove",
+        data={"item_id": str(item_id), "quantity": "1"},
+        follow_redirects=False,
+    )
+    assert r.status_code == 303
+    assert "2 ud" in client.get(f"/web/boxes/{box_id}").text
+
+    # Movimientos con filtro
+    movements = client.get(f"/web/movements?box_id={box_id}")
+    assert movements.status_code == 200
+    assert "REMOVE" in movements.text
+    assert "ADD" in movements.text
+
+    # Crear artículo similar: aviso y fusión en el existente
+    similar = client.post(
+        "/web/items/new",
+        data={
+            "name": "Pendrive USBB",
+            "description": "",
+            "category_id": "1",
+            "unit": "ud",
+            "aliases": "",
+        },
+    )
+    assert similar.status_code == 200
+    assert "Hay artículos parecidos" in similar.text
+    assert "Usar el existente" in similar.text
+    dup_id = client.get("/api/items?q=Pendrive%20USBB").json()[0]["id"]
+
+    r = client.post(
+        f"/web/items/{dup_id}/merge",
+        data={"into_item_id": str(item_id)},
+        follow_redirects=False,
+    )
+    assert r.status_code == 303
+    assert r.headers["location"].startswith(f"/web/items/{item_id}")
+
+    # Baja lógica de caja
+    r = client.post(f"/web/boxes/{box_id}/delete", follow_redirects=False)
+    assert r.status_code == 303
+    assert client.get(f"/api/boxes/{box_id}").json()["active"] is False

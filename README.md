@@ -80,6 +80,35 @@ alembic upgrade head
 
 Box codes are generated as `CAJ-NNN` from a PostgreSQL sequence.
 
+## Web
+
+Además de la API, el backend sirve una web de administración en `/web`
+(Jinja2 + HTMX vendorizado en `backend/app/web/static/htmx.min.js`, sin CDN,
+CSS propio embebido y diseño responsive).
+
+- **Acceso**: `http://<host>:8000/web`. Si `API_TOKEN` está definido, la web
+  pide login con ese token y crea una cookie de sesión firmada con
+  `itsdangerous` (`HttpOnly`, `SameSite=Lax`, 12 h) con botón de salir en la
+  cabecera. Si `API_TOKEN` no existe, `/web` entra directamente.
+- **API sin cambios**: `/api/*` sigue exigiendo `X-API-Key` como antes;
+  `/health` y `/openapi.json` siguen abiertos.
+- **Vistas**:
+  - **Buscar** (`/web`): buscador por nombre/alias que muestra el artículo,
+    su unidad, el total y en qué cajas está (código, descripción, cantidad).
+  - **Cajas** (`/web/boxes`): listado con descripción, ubicación, nº de
+    artículos, unidades totales y NFC tag; crear, ver contenido, añadir
+    artículo existente (datalist + cantidad), crear artículo y añadirlo,
+    quitar cantidad, mover a otra caja, editar descripción/ubicación/NFC tag,
+    baja lógica y enlace a sus movimientos.
+  - **Artículos** (`/web/items`): listado con búsqueda, crear (aviso de
+    artículos similares con botón para usar el existente), detalle con alias
+    y cajas, añadir alias, fusionar duplicado eligiendo destino y baja lógica.
+  - **Movimientos** (`/web/movements`): últimos 50 con filtro por caja y
+    artículo.
+
+La web reutiliza los servicios de `backend/app/services` y no modifica los
+contratos `/api`.
+
 ## Tests
 
 Full suite (unit tests plus integration tests against a real PostgreSQL). The

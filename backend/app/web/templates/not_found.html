@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card">
+  <h1>No encontrado</h1>
+  <p class="muted">{{ message or 'El recurso no existe.' }}</p>
+  <a class="btn" href="/web">Volver al inicio</a>
+</div>
+{% endblock %}
